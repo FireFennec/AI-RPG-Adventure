@@ -2,14 +2,15 @@ import openai
 from tools import tools
 from prompts import instructions
 from tool_handler import process_tool_calls
+from config import AI_MODEL, MAX_HISTORY_MESSAGES
 
 
 def generate_response(client: openai.OpenAI, history: list) -> str:
     selected_instructions = instructions
-    recent_history = history[-10:]
+    recent_history = history[-MAX_HISTORY_MESSAGES:]
 
     response = client.responses.create(
-        model="gpt-4.1-mini",
+        model=AI_MODEL,
         input=recent_history,
         instructions=selected_instructions,
         tools=tools

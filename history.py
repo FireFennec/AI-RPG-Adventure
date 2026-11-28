@@ -1,8 +1,6 @@
 import json
 import os
-
-HISTORY_FILE = "history.json"
-
+from config import HISTORY_FILE
 
 def load_history() -> list:
     if not os.path.isfile(HISTORY_FILE):
