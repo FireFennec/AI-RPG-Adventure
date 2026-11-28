@@ -1,7 +1,6 @@
 import json
 import os
-
-CHARACTER_FILE = "character.json"
+from config import CHARACTER_FILE
 
 def load_character() -> dict:
     if not os.path.isfile(CHARACTER_FILE):

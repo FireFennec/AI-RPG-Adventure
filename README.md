@@ -25,6 +25,7 @@ game logic handled by Python.
 - Standardized purchase results
 - Modular application architecture
 - Basic API error handling
+- Centralized application configuration
 
 ## Technologies
 
@@ -41,6 +42,7 @@ game logic handled by Python.
     ├── tool_handler.py
     ├── tools.py
     ├── prompts.py
+    ├── config.py
     ├── history.py
     ├── merchant.py
     ├── character.py
@@ -65,3 +67,4 @@ into independent modules.
 | `history.py` | Loading and saving conversation history. |
 | `merchant.py` | Shop inventory and item purchasing logic. |
 | `character.py` | Character data management
+| `config.py` | Centralized application settings, AI model configuration, history limits, and data file paths. |
