@@ -1,4 +1,3 @@
-
 # AI RPG Adventure
 
 ## About the Project
@@ -22,6 +21,9 @@ game logic handled by Python.
 - Persistent character data using JSON
 - Persistent conversation history
 - Dynamic AI instruction switching
+- Centralized character data management
+- Standardized purchase results
+- Modular application architecture
 - Basic API error handling
 
 ## Technologies
@@ -35,8 +37,11 @@ game logic handled by Python.
 
     AI-RPG-Adventure/
     ├── ai.py
+    ├── ai_service.py
+    ├── tool_handler.py
     ├── tools.py
     ├── prompts.py
+    ├── history.py
     ├── merchant.py
     ├── character.py
     ├── character.example.json
@@ -44,64 +49,19 @@ game logic handled by Python.
     ├── .gitignore
     └── README.md
 
-## Installation
+## Application Architecture
 
-### 1. Clone the repository
+The application follows a modular architecture that separates
+AI communication, tool execution, data persistence, and game logic
+into independent modules.
 
-    git clone https://github.com/FireFennec/AI-RPG-Adventure.git
-    cd AI-RPG-Adventure
-
-### 2. Create a virtual environment
-
-    python -m venv .venv
-
-Activate it on Windows (PowerShell):
-
-    .\.venv\Scripts\Activate.ps1
-
-### 3. Install dependencies
-
-    python -m pip install -r requirements.txt
-
-### 4. Configure your OpenAI API key
-
-Set your API key as an environment variable in PowerShell:
-
-    $env:OPENAI_API_KEY = "your-api-key"
-
-Never share or commit your API key.
-
-### 5. Initialize character data
-
-Create a local character file from the provided example:
-
-    Copy-Item character.example.json character.json
-
-### 6. Run the application
-
-    python ai.py
-
-The application currently communicates in Czech.
-Type `quit` to exit.
-
-## Future Development
-
-- Item selling
-- Advanced inventory management
-- Experience and character leveling
-- Equipment and character statistics
-- Quest system
-- Combat mechanics
-- Dynamic NPC interactions
-- Expanded game world
-- Improved AI decision-making
-- Automated testing
-
-## Project Status
-
-The project is in early development and is continuously evolving
-as part of my journey into Python and AI application development.
-
-## Author
-
-FireFennec
+| Module | Responsibility |
+|---|---|
+| `ai.py` | Application entry point, main interaction loop, and basic API error handling. |
+| `ai_service.py` | OpenAI API communication and AI response generation. |
+| `tool_handler.py` | Processing and executing AI tool calls. |
+| `tools.py` | AI tool definitions and parameter schemas. |
+| `prompts.py` | AI instructions and behavior configuration. |
+| `history.py` | Loading and saving conversation history. |
+| `merchant.py` | Shop inventory and item purchasing logic. |
+| `character.py` | Character data management
