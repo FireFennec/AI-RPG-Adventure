@@ -16,6 +16,9 @@ game logic handled by Python.
 - Natural language interactions
 - OpenAI Function Calling
 - Multiple tool calls within a single interaction
+- Dynamic tool execution using a function registry
+- Tool argument structure validation
+- Unknown tool handling
 - Character profile and inventory
 - Item purchasing and gold management
 - Persistent character data using JSON
@@ -61,10 +64,16 @@ into independent modules.
 |---|---|
 | `ai.py` | Application entry point, main interaction loop, and basic API error handling. |
 | `ai_service.py` | OpenAI API communication and AI response generation. |
-| `tool_handler.py` | Processing and executing AI tool calls. |
+| `tool_handler.py` | Function registry, dynamic tool execution, argument structure validation, unknown tool handling, and instruction switching. |
 | `tools.py` | AI tool definitions and parameter schemas. |
 | `prompts.py` | AI instructions and behavior configuration. |
 | `history.py` | Loading and saving conversation history. |
 | `merchant.py` | Shop inventory and item purchasing logic. |
-| `character.py` | Character data management
+| `character.py` | Character data management and persistence. |
 | `config.py` | Centralized application settings, AI model configuration, history limits, and data file paths. |
+
+The dynamic tool registry allows new AI tools to be added without
+expanding conditional statements in the tool handler.
+
+This separation improves code readability, maintainability,
+scalability, and testability.
