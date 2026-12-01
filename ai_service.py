@@ -26,7 +26,7 @@ def generate_response(client: openai.OpenAI, history: list) -> str:
             break
 
         response = client.responses.create(
-            model="gpt-4.1-mini",
+            model=AI_MODEL,
             previous_response_id=response.id,
             input=function_results,
             instructions=selected_instructions,
