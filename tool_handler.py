@@ -1,7 +1,7 @@
 import json
 from inspect import signature
 from openai.types.responses.response_input_param import FunctionCallOutput
-from merchant import shop_list, buy_item
+from merchant import shop_list, buy_item, sell_item
 from character import show_info
 from prompts import character_instructions
 
@@ -9,7 +9,8 @@ from prompts import character_instructions
 TOOL_HANDLERS = {
     "shop_list": shop_list,
     "show_character": show_info,
-    "buy_item": buy_item
+    "buy_item": buy_item,
+    "sell_item": sell_item
 }
 
 
