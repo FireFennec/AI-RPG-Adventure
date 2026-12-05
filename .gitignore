@@ -2,7 +2,7 @@
 .venv/
 venv/
 
-# IDE settings
+# IDE configuration
 .idea/
 
 # Python cache
@@ -10,13 +10,11 @@ __pycache__/
 *.pyc
 *.pyo
 
-# Environment variables and secrets
+# Environment variables
 .env
 .env.*
 !.env.example
 
-# Local conversation history
-history.json
-
-# Local character data
-character.json
+# Local game data
+/data/character.json
+/data/history.json
