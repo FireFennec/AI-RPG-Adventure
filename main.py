@@ -1,6 +1,6 @@
 import openai
-from history import load_history, save_history
-from ai_service import generate_response
+from storage.history import load_history, save_history
+from ai.ai_service import generate_response
 
 
 def main() -> None:

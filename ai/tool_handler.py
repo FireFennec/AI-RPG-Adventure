@@ -1,9 +1,9 @@
 import json
 from inspect import signature
 from openai.types.responses.response_input_param import FunctionCallOutput
-from merchant import shop_list, buy_item, sell_item
-from character import show_info
-from prompts import character_instructions
+from game.merchant import shop_list, buy_item, sell_item
+from game.character import show_info
+from ai.prompts import character_instructions
 
 
 TOOL_HANDLERS = {

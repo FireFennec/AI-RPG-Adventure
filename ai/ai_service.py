@@ -1,7 +1,7 @@
 import openai
-from tools import tools
-from prompts import instructions
-from tool_handler import process_tool_calls
+from ai.tools import tools
+from ai.prompts import instructions
+from ai.tool_handler import process_tool_calls
 from config import (
     AI_MODEL,
     MAX_HISTORY_MESSAGES,

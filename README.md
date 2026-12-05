@@ -34,7 +34,9 @@ game logic handled by Python.
 - Dynamic AI instruction switching
 - Centralized character data management
 - Standardized transaction results
-- Modular application architecture
+- Package-based application architecture
+- Centralized file path management using pathlib
+- Separation of application logic and persistent data
 - Basic API error handling
 - Centralized application configuration
 
@@ -47,38 +49,63 @@ game logic handled by Python.
 
 ## Project Structure
 
-    AI-RPG-Adventure/
-    ├── ai.py
-    ├── ai_service.py
-    ├── tool_handler.py
-    ├── tools.py
-    ├── prompts.py
-    ├── config.py
-    ├── history.py
-    ├── merchant.py
-    ├── character.py
-    ├── character.example.json
-    ├── requirements.txt
-    ├── .gitignore
-    └── README.md
+```
+AI-RPG-Adventure/
+├── ai/
+│   ├── __init__.py
+│   ├── ai_service.py
+│   ├── prompts.py
+│   ├── tool_handler.py
+│   └── tools.py
+├── game/
+│   ├── __init__.py
+│   ├── character.py
+│   └── merchant.py
+├── storage/
+│   ├── __init__.py
+│   └── history.py
+├── data/
+│   ├── character.example.json
+│   ├── character.json
+│   └── history.json
+├── main.py
+├── config.py
+├── requirements.txt
+├── .gitignore
+└── README.md
+```
+
+The `character.json` and `history.json` files contain local player
+data and are excluded from version control.
 
 ## Application Architecture
 
-The application follows a modular architecture that separates
-AI communication, tool execution, data persistence, and game logic
-into independent modules.
+The application follows a modular, package-based architecture that
+separates AI communication, game logic, data persistence, and
+application configuration.
+
+### Package Responsibilities
+
+| Package | Responsibility |
+|---|---|
+| `ai/` | AI communication, tool definitions, tool execution, and AI instructions. |
+| `game/` | Character management, merchant functionality, and game mechanics. |
+| `storage/` | Conversation history persistence. |
+| `data/` | Persistent JSON data and example data files. |
+
+### Module Responsibilities
 
 | Module | Responsibility |
 |---|---|
-| `ai.py` | Application entry point, main interaction loop, and basic API error handling. |
-| `ai_service.py` | OpenAI API communication, AI response generation, execution limits, and incomplete response handling. |
-| `tool_handler.py` | Function registry, dynamic tool execution, argument structure validation, unknown tool handling, and instruction switching. |
-| `tools.py` | Typed AI tool definitions and reusable parameter schemas. |
-| `prompts.py` | AI instructions and behavior configuration. |
-| `history.py` | Loading and saving conversation history. |
-| `merchant.py` | Shop catalog, item purchasing, item selling, price calculation, and transaction validation. |
-| `character.py` | Character data management and persistence. |
-| `config.py` | Centralized application settings, AI model configuration, history limits, safety limits, and data file paths. |
+| `main.py` | Application entry point, main interaction loop, and basic API error handling. |
+| `ai/ai_service.py` | OpenAI API communication, AI response generation, execution limits, and incomplete response handling. |
+| `ai/tool_handler.py` | Function registry, dynamic tool execution, argument structure validation, unknown tool handling, and instruction switching. |
+| `ai/tools.py` | Typed AI tool definitions and reusable parameter schemas. |
+| `ai/prompts.py` | AI instructions and behavior configuration. |
+| `game/character.py` | Character data management and persistence. |
+| `game/merchant.py` | Shop catalog, item purchasing, item selling, price calculation, and transaction validation. |
+| `storage/history.py` | Loading and saving conversation history. |
+| `config.py` | Centralized application settings, AI model configuration, safety limits, and file paths. |
 
 The dynamic tool registry allows new AI tools to be added without
 expanding conditional statements in the tool handler.
@@ -86,54 +113,40 @@ expanding conditional statements in the tool handler.
 This separation improves code readability, maintainability,
 scalability, and testability.
 
-## Merchant System
+## Data Management
 
-The merchant system allows players to purchase and sell items
-through natural language interactions with the AI.
+Persistent application data is stored in the `data/` directory.
 
-### Available Tools
-
-| Tool | Description |
+| File | Responsibility |
 |---|---|
-| `shop_list` | Displays the available items in the merchant's shop. |
-| `show_character` | Displays character information, gold, and inventory. |
-| `buy_item` | Purchases an item using its catalog ID. |
-| `sell_item` | Sells one owned item using its catalog ID. |
+| `character.example.json` | Example character data used for initial setup. |
+| `character.json` | Current character profile, gold, level, and inventory. |
+| `history.json` | Persistent conversation history. |
 
-### Trading Rules
+File paths are centrally defined in `config.py` using Python's
+`pathlib` module.
 
-- Players must have enough gold to purchase an item.
-- Players can only sell items they own.
-- Items must exist in the shop catalog.
-- The selling price is 50% of the catalog price, rounded down.
-- Each selling tool call removes one item from the inventory.
-- Successful transactions update and persist the character's gold and inventory.
-- Failed transactions return a standardized error result.
+Paths are resolved relative to the project directory rather than
+the current working directory.
 
-All transaction validation and price calculations are handled
-by Python rather than the AI model.
+## Getting Started
 
-The AI is instructed to execute transactions only when the player
-clearly requests a purchase or sale.
+### 1. Install Dependencies
 
-## AI Safety Limits
+Create and activate a Python virtual environment, then install
+the required dependencies:
 
-The application implements configurable safety limits to prevent
-uncontrolled tool execution loops and excessive output token consumption.
+```
+pip install -r requirements.txt
+```
 
-| Configuration | Default Value | Description |
-|---|---:|---|
-| `MAX_TOOL_ROUNDS` | 5 | Maximum number of tool execution rounds per user interaction. |
-| `MAX_OUTPUT_TOKENS` | 500 | Maximum number of output tokens per API call. |
+### 2. Configure the OpenAI API Key
 
-The application also detects incomplete AI responses and informs
-the user when processing limits are reached.
+Set the `OPENAI_API_KEY` environment variable before starting
+the application.
 
-These limits improve application reliability, reduce unnecessary
-API consumption, and make AI behavior more predictable.
+Never commit API keys or other credentials to the repository.
 
-All safety limits are centrally managed in `config.py`.
+### 3. Initialize Character Data
 
-Previously completed game actions remain preserved when processing
-is terminated. These limits do not guarantee a fixed financial cost
-or prevent duplicate game actions.
+Create `data/character.json` by

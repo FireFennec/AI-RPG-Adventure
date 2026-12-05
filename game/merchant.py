@@ -1,4 +1,4 @@
-from character import load_character, save_character
+from game.character import load_character, save_character
 
 def shop_list():
     items = [
