@@ -5,7 +5,13 @@ from ai.ai_service import generate_response
 
 def main() -> None:
     client = openai.OpenAI()
-    history = load_history()
+
+    try:
+        history = load_history()
+
+    except (ValueError, OSError) as error:
+        print(f"Chyba při načítání historie: {error}")
+        return
 
     while True:
         question = input("Ask AI: ")
@@ -44,6 +50,11 @@ def main() -> None:
             print("Překročen limit API nebo nedostatek kreditu!")
             history.pop()
             continue
+
+        except (ValueError, OSError) as error:
+            print(f"Chyba při zpracování dat: {error}")
+            print("Aplikace bude ukončena.")
+            break
 
     print("Goodbye!")
 
