@@ -39,6 +39,12 @@ game logic handled by Python.
 - Separation of application logic and persistent data
 - Basic API error handling
 - Centralized application configuration
+- Centralized JSON storage
+- Atomic JSON file writing
+- JSON data type validation
+- JSON file error handling
+- Temporary file cleanup
+- Protection against incomplete JSON file writes
 
 ## Technologies
 
@@ -63,7 +69,8 @@ AI-RPG-Adventure/
 │   └── merchant.py
 ├── storage/
 │   ├── __init__.py
-│   └── history.py
+│   ├── history.py
+│   └── json_storage.py
 ├── data/
 │   ├── character.example.json
 │   ├── character.json
@@ -90,21 +97,22 @@ application configuration.
 |---|---|
 | `ai/` | AI communication, tool definitions, tool execution, and AI instructions. |
 | `game/` | Character management, merchant functionality, and game mechanics. |
-| `storage/` | Conversation history persistence. |
+| `storage/` | Centralized JSON persistence and conversation history management. |
 | `data/` | Persistent JSON data and example data files. |
 
 ### Module Responsibilities
 
 | Module | Responsibility |
 |---|---|
-| `main.py` | Application entry point, main interaction loop, and basic API error handling. |
+| `main.py` | Application entry point, main interaction loop, API error handling, and storage error handling. |
 | `ai/ai_service.py` | OpenAI API communication, AI response generation, execution limits, and incomplete response handling. |
 | `ai/tool_handler.py` | Function registry, dynamic tool execution, argument structure validation, unknown tool handling, and instruction switching. |
 | `ai/tools.py` | Typed AI tool definitions and reusable parameter schemas. |
 | `ai/prompts.py` | AI instructions and behavior configuration. |
-| `game/character.py` | Character data management and persistence. |
+| `game/character.py` | Character data management using centralized JSON storage. |
 | `game/merchant.py` | Shop catalog, item purchasing, item selling, price calculation, and transaction validation. |
-| `storage/history.py` | Loading and saving conversation history. |
+| `storage/history.py` | Conversation history management using centralized JSON storage. |
+| `storage/json_storage.py` | Centralized JSON loading, atomic saving, data type validation, and file error handling. |
 | `config.py` | Centralized application settings, AI model configuration, safety limits, and file paths. |
 
 The dynamic tool registry allows new AI tools to be added without
@@ -129,6 +137,65 @@ File paths are centrally defined in `config.py` using Python's
 Paths are resolved relative to the project directory rather than
 the current working directory.
 
+### Centralized JSON Storage
+
+All persistent JSON data is loaded and saved through
+the `storage/json_storage.py` module.
+
+The storage module provides:
+
+- Shared JSON loading and saving functions.
+- Default values for missing files.
+- Top-level JSON data type validation.
+- Invalid JSON detection.
+- Atomic file replacement.
+- Temporary file cleanup.
+- File error handling.
+
+The `load_json()` function uses a generic type variable to associate
+the expected return type with the provided default value.
+
+Character data is loaded as a dictionary, while conversation
+history is loaded as a list.
+
+The storage module is responsible for file operations and does not
+contain character-specific or conversation-specific business logic.
+
+### Atomic File Writing
+
+Data is first written to a temporary file in the same directory
+as the destination file.
+
+After the temporary file has been successfully written and closed,
+it replaces the original file.
+
+This protects existing data against incomplete writes.
+
+Temporary files are cleaned up after the operation whenever
+possible.
+
+### Storage Error Handling
+
+The application handles the following storage-related situations:
+
+| Situation | Application Behavior |
+|---|---|
+| Missing JSON file | Returns the provided default value. |
+| Invalid JSON content | Raises a validation error. |
+| Unexpected top-level data type | Raises a validation error. |
+| File access error | Raises a file operation error. |
+| Failed file replacement | Reports the error without intentionally overwriting the original data. |
+
+Invalid or corrupted JSON files are not automatically overwritten
+with default values.
+
+When a storage error reaches the main application loop, the
+application displays an error message and terminates to prevent
+further operations with potentially inconsistent data.
+
+Atomic file writing does not provide automatic backups, concurrent
+write protection, or transaction rollback across multiple files.
+
 ## Getting Started
 
 ### 1. Install Dependencies
@@ -149,4 +216,161 @@ Never commit API keys or other credentials to the repository.
 
 ### 3. Initialize Character Data
 
-Create `data/character.json` by
+Create `data/character.json` by copying
+`data/character.example.json`.
+
+The character file contains the player's initial character
+information, gold, level, and inventory.
+
+The `data/history.json` file is created automatically when
+conversation history is first successfully saved.
+
+### 4. Run the Application
+
+Start the application from the project directory:
+
+```
+python main.py
+```
+
+Enter a message to interact with the AI.
+
+Type `quit` to exit the application.
+
+## Merchant System
+
+The merchant system allows players to interact with a fantasy
+merchant using natural language.
+
+Available operations include:
+
+- Viewing available items.
+- Purchasing items.
+- Selling owned items.
+- Viewing character information.
+- Checking available gold and inventory.
+
+Item prices and transaction rules are controlled by Python
+rather than generated by the AI.
+
+### Purchasing Items
+
+When purchasing an item, the application validates:
+
+- Whether the item exists.
+- Whether character data is available.
+- Whether the player has enough gold.
+
+After a successful purchase, the item is added to the player's
+inventory and its price is deducted from the player's gold.
+
+The updated character data is saved to persistent storage.
+
+### Selling Items
+
+Players can sell items they currently own.
+
+The selling price is calculated as 50% of the original catalog
+price, rounded down to the nearest integer.
+
+After a successful sale, one occurrence of the item is removed
+from the inventory and the selling price is added to the player's
+gold.
+
+The updated character data is saved to persistent storage.
+
+## AI Tool System
+
+The application uses OpenAI Function Calling to connect
+natural language interactions with Python game logic.
+
+### Available Tools
+
+| Tool | Responsibility |
+|---|---|
+| `shop_list` | Displays available merchant items. |
+| `show_character` | Displays current character information. |
+| `buy_item` | Purchases an item using its catalog ID. |
+| `sell_item` | Sells an owned item using its catalog ID. |
+
+Tool definitions are stored in `ai/tools.py`.
+
+Tool execution is managed by `ai/tool_handler.py` using
+a centralized function registry.
+
+The AI is responsible for interpreting player requests, while
+Python is responsible for executing and validating game actions.
+
+## Application Configuration
+
+Application settings are centralized in `config.py`.
+
+| Setting | Default Value | Responsibility |
+|---|---|---|
+| `AI_MODEL` | `gpt-4.1-mini` | OpenAI model used by the application. |
+| `MAX_HISTORY_MESSAGES` | `10` | Maximum number of recent history messages sent in the initial API request. |
+| `MAX_TOOL_ROUNDS` | `5` | Maximum number of tool execution rounds per interaction. |
+| `MAX_OUTPUT_TOKENS` | `500` | Maximum number of output tokens per API response. |
+
+File paths are also managed in `config.py` using `pathlib`.
+
+## AI Safety Limits
+
+The application implements configurable limits to prevent
+uncontrolled AI processing and excessive tool execution.
+
+### Tool Execution Limit
+
+The maximum number of tool execution rounds is controlled
+by `MAX_TOOL_ROUNDS`.
+
+A single round may contain multiple tool calls.
+
+When the configured limit is reached, the application stops
+further tool execution and informs the player.
+
+Previously completed game actions remain saved.
+
+### Output Token Limit
+
+The maximum number of output tokens per API response is
+controlled by `MAX_OUTPUT_TOKENS`.
+
+If an AI response is incomplete because the output token limit
+has been reached, the application informs the player and stops
+processing that response.
+
+### Conversation History Limit
+
+The application stores conversation history locally but sends
+only the configured number of recent history messages in the
+initial API request.
+
+This helps reduce unnecessary input token usage.
+
+## Error Handling
+
+The application currently handles:
+
+- Invalid OpenAI API credentials.
+- OpenAI API rate limits.
+- Unknown AI tools.
+- Invalid tool argument structures.
+- Incomplete AI responses.
+- AI tool execution limits.
+- Invalid JSON files.
+- Unexpected JSON data types.
+- JSON file reading errors.
+- JSON file writing errors.
+
+## Project Status
+
+AI RPG Adventure is an actively developed personal learning
+project.
+
+The current implementation focuses on building a maintainable
+foundation for AI-driven interactions, persistent game data,
+merchant functionality, and future RPG mechanics.
+
+New features are gradually introduced through dedicated Git
+branches and reviewed through GitHub pull requests.
