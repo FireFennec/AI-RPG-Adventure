@@ -1,0 +1,30 @@
+[
+    {
+        "id": 1,
+        "name": "wooden short sword",
+        "category": "weapon",
+        "price": 20,
+        "description": "A basic wooden short sword."
+    },
+    {
+        "id": 2,
+        "name": "simple bow",
+        "category": "weapon",
+        "price": 10,
+        "description": "A simple wooden bow."
+    },
+    {
+        "id": 3,
+        "name": "wooden shield",
+        "category": "shield",
+        "price": 10,
+        "description": "A basic wooden shield."
+    },
+    {
+        "id": 4,
+        "name": "wooden great sword",
+        "category": "weapon",
+        "price": 35,
+        "description": "A large wooden sword."
+    }
+]

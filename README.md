@@ -1,3 +1,4 @@
+
 # AI RPG Adventure
 
 ## About the Project
@@ -25,6 +26,12 @@ game logic handled by Python.
 - Incomplete AI response handling
 - User notifications when AI processing limits are reached
 - Character profile and inventory
+- Centralized item catalog
+- Item lookup by ID and case-insensitive name
+- Quantity-based inventory and automatic item stacking
+- Automatic legacy inventory migration
+- Detailed inventory display
+- Name-based AI transaction arguments
 - Item purchasing and selling
 - Automatic selling price calculation
 - Item ownership validation
@@ -66,6 +73,8 @@ AI-RPG-Adventure/
 ├── game/
 │   ├── __init__.py
 │   ├── character.py
+│   ├── inventory.py
+│   ├── items.py
 │   └── merchant.py
 ├── storage/
 │   ├── __init__.py
@@ -74,9 +83,11 @@ AI-RPG-Adventure/
 ├── data/
 │   ├── character.example.json
 │   ├── character.json
-│   └── history.json
+│   ├── history.json
+│   └── items.json
 ├── main.py
 ├── config.py
+├── test_storage.py
 ├── requirements.txt
 ├── .gitignore
 └── README.md
@@ -84,6 +95,8 @@ AI-RPG-Adventure/
 
 The `character.json` and `history.json` files contain local player
 data and are excluded from version control.
+
+The shared `items.json` catalog is included in version control.
 
 ## Application Architecture
 
@@ -96,9 +109,9 @@ application configuration.
 | Package | Responsibility |
 |---|---|
 | `ai/` | AI communication, tool definitions, tool execution, and AI instructions. |
-| `game/` | Character management, merchant functionality, and game mechanics. |
+| `game/` | Character management, item catalog, inventory management, merchant functionality, and game mechanics. |
 | `storage/` | Centralized JSON persistence and conversation history management. |
-| `data/` | Persistent JSON data and example data files. |
+| `data/` | Persistent JSON data, item definitions, and example data files. |
 
 ### Module Responsibilities
 
@@ -109,7 +122,9 @@ application configuration.
 | `ai/tool_handler.py` | Function registry, dynamic tool execution, argument structure validation, unknown tool handling, and instruction switching. |
 | `ai/tools.py` | Typed AI tool definitions and reusable parameter schemas. |
 | `ai/prompts.py` | AI instructions and behavior configuration. |
-| `game/character.py` | Character data management using centralized JSON storage. |
+| `game/character.py` | Character persistence, inventory migration, and detailed character information. |
+| `game/items.py` | Catalog loading and lookup by ID or name. |
+| `game/inventory.py` | Inventory migration, quantity lookup, addition, and removal. |
 | `game/merchant.py` | Shop catalog, item purchasing, item selling, price calculation, and transaction validation. |
 | `storage/history.py` | Conversation history management using centralized JSON storage. |
 | `storage/json_storage.py` | Centralized JSON loading, atomic saving, data type validation, and file error handling. |
@@ -130,6 +145,7 @@ Persistent application data is stored in the `data/` directory.
 | `character.example.json` | Example character data used for initial setup. |
 | `character.json` | Current character profile, gold, level, and inventory. |
 | `history.json` | Persistent conversation history. |
+| `items.json` | Shared item catalog. |
 
 File paths are centrally defined in `config.py` using Python's
 `pathlib` module.
@@ -156,7 +172,7 @@ The `load_json()` function uses a generic type variable to associate
 the expected return type with the provided default value.
 
 Character data is loaded as a dictionary, while conversation
-history is loaded as a list.
+history and the item catalog are loaded as lists.
 
 The storage module is responsible for file operations and does not
 contain character-specific or conversation-specific business logic.
@@ -196,6 +212,78 @@ further operations with potentially inconsistent data.
 Atomic file writing does not provide automatic backups, concurrent
 write protection, or transaction rollback across multiple files.
 
+## Centralized Item Catalog
+
+The shared catalog in `data/items.json` defines item IDs, names,
+categories, purchase prices, and descriptions.
+
+```json
+{
+    "id": 2,
+    "name": "simple bow",
+    "category": "weapon",
+    "price": 10,
+    "description": "A simple wooden bow."
+}
+```
+
+Item IDs and names should be unique. Existing IDs must remain stable
+because inventories reference them. Full catalog schema and uniqueness
+validation are not yet implemented.
+
+`game/items.py` provides `load_items()`, `get_item_by_id()`, and
+`get_item_by_name()`. Name lookup ignores case and surrounding input
+whitespace. Unknown items return `None`; missing or empty catalogs
+raise a validation error.
+
+## Inventory Management
+
+Inventories store item IDs and quantities instead of repeated names:
+
+```json
+{
+    "inventory": [
+        {"item_id": 2, "quantity": 3},
+        {"item_id": 3, "quantity": 1}
+    ]
+}
+```
+
+This represents three simple bows and one wooden shield.
+Item definitions are not duplicated in character files.
+
+| Function | Responsibility |
+|---|---|
+| `migrate_inventory()` | Converts legacy entries and combines duplicates. |
+| `get_item_quantity()` | Returns the owned quantity, or zero. |
+| `add_item()` | Adds an item or increases its quantity. |
+| `remove_item()` | Reduces quantity or removes the final entry. |
+
+Addition and removal require positive integer quantities. Removing
+more copies than owned returns `False` without changing the inventory.
+Inventory functions operate in memory; merchant functions manage gold
+and persistence.
+
+### Automatic Inventory Migration
+
+Legacy inventories such as `["simple bow", "simple bow"]` are converted
+into `[{"item_id": 2, "quantity": 2}]` when character data is loaded.
+Already migrated entries are supported, and repeated migration does not
+increase quantities. Unknown legacy names raise a validation error.
+The migrated format is persisted on the next successful character save.
+
+### Detailed Inventory Display
+
+`show_info()` combines inventory quantities with catalog definitions
+for the AI. Unknown catalog IDs raise a validation error when detailed
+information is requested.
+
+### Current Inventory Limitations
+
+Equipment slots, individual item durability, unique item instances,
+and inventory capacity limits are not implemented. Full validation of
+catalog entries and inventory references is not implemented.
+
 ## Getting Started
 
 ### 1. Install Dependencies
@@ -221,6 +309,9 @@ Create `data/character.json` by copying
 
 The character file contains the player's initial character
 information, gold, level, and inventory.
+
+The shared `data/items.json` file is included in the repository.
+Existing legacy character inventories are migrated automatically.
 
 The `data/history.json` file is created automatically when
 conversation history is first successfully saved.
@@ -250,6 +341,8 @@ Available operations include:
 - Viewing character information.
 - Checking available gold and inventory.
 
+The merchant reads item definitions from the centralized catalog.
+
 Item prices and transaction rules are controlled by Python
 rather than generated by the AI.
 
@@ -261,8 +354,9 @@ When purchasing an item, the application validates:
 - Whether character data is available.
 - Whether the player has enough gold.
 
-After a successful purchase, the item is added to the player's
-inventory and its price is deducted from the player's gold.
+After a successful purchase, one copy is added to the inventory
+and its price is deducted from the player's gold. Existing item
+quantities are increased instead of creating duplicate entries.
 
 The updated character data is saved to persistent storage.
 
@@ -273,9 +367,9 @@ Players can sell items they currently own.
 The selling price is calculated as 50% of the original catalog
 price, rounded down to the nearest integer.
 
-After a successful sale, one occurrence of the item is removed
-from the inventory and the selling price is added to the player's
-gold.
+After a successful sale, the quantity is reduced by one and the
+selling price is added to the player's gold. The entry is removed
+when its quantity reaches zero. Each transaction handles one copy.
 
 The updated character data is saved to persistent storage.
 
@@ -290,8 +384,8 @@ natural language interactions with Python game logic.
 |---|---|
 | `shop_list` | Displays available merchant items. |
 | `show_character` | Displays current character information. |
-| `buy_item` | Purchases an item using its catalog ID. |
-| `sell_item` | Sells an owned item using its catalog ID. |
+| `buy_item` | Purchases an item using its catalog name. |
+| `sell_item` | Sells an owned item using its catalog name. |
 
 Tool definitions are stored in `ai/tools.py`.
 
@@ -300,6 +394,22 @@ a centralized function registry.
 
 The AI is responsible for interpreting player requests, while
 Python is responsible for executing and validating game actions.
+
+### Name-Based Item Identification
+
+Purchase and sale tools receive `item_name`, for example:
+
+```json
+{"item_name": "simple bow"}
+```
+
+Python resolves the name to the internal catalog ID. Unknown names
+are rejected. The AI is instructed to retrieve the catalog before
+transactions and use exact catalog names.
+
+Tool use is not programmatically enforced. The AI can skip a tool,
+select an incorrect existing item, or report stale information.
+Actual character files and transaction results remain authoritative.
 
 ## Application Configuration
 
@@ -312,7 +422,8 @@ Application settings are centralized in `config.py`.
 | `MAX_TOOL_ROUNDS` | `5` | Maximum number of tool execution rounds per interaction. |
 | `MAX_OUTPUT_TOKENS` | `500` | Maximum number of output tokens per API response. |
 
-File paths are also managed in `config.py` using `pathlib`.
+File paths are also managed in `config.py` using `pathlib`, including
+`ITEMS_FILE` for the shared catalog.
 
 ## AI Safety Limits
 
@@ -362,6 +473,29 @@ The application currently handles:
 - Unexpected JSON data types.
 - JSON file reading errors.
 - JSON file writing errors.
+- Missing or empty item catalogs.
+- Unknown legacy item names and invalid migration entries.
+- Unknown item IDs during detailed inventory display.
+- Invalid inventory quantities.
+- Unknown transaction items, insufficient gold, and unowned items.
+
+## Testing
+
+Run the existing JSON storage checks:
+
+```bash
+python test_storage.py
+```
+
+Check application syntax:
+
+```bash
+python -m compileall ai game storage config.py main.py
+```
+
+Catalog lookup, inventory migration, quantity operations, and merchant
+transactions have been checked manually. A comprehensive automated
+suite for game mechanics and AI interactions is not yet implemented.
 
 ## Project Status
 
@@ -370,7 +504,8 @@ project.
 
 The current implementation focuses on building a maintainable
 foundation for AI-driven interactions, persistent game data,
-merchant functionality, and future RPG mechanics.
+merchant functionality, centralized item definitions, quantity-based
+inventory management, and future RPG mechanics.
 
 New features are gradually introduced through dedicated Git
 branches and reviewed through GitHub pull requests.

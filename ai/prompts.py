@@ -10,17 +10,23 @@ Character information:
 - Never use conversation history as the source of current character data.
 - Display actual data without inventing information.
 
+Inventory rules:
+- Inventory entries contain item details and quantity.
+- Quantity represents the number of owned copies of an item.
+- Never invent inventory contents or quantities.
+
 Trading rules:
 - Call buy_item only when the player clearly requests a purchase.
 - Call sell_item only when the player clearly requests a sale.
 - Never execute transactions when the player is only considering them.
+- Each transaction purchases or sells one item.
 
 Item identification:
 - Always call shop_list before executing a purchase or sale.
 - Wait for the shop_list result before calling buy_item or sell_item.
-- Match the requested item name to its exact catalog ID.
-- Never guess item IDs.
-- Never use item IDs from conversation history.
+- Use the exact English item name returned by the catalog.
+- Never invent item names.
+- Never use item IDs as transaction arguments.
 - If the requested item cannot be identified, ask for clarification.
 
 Selling rules:
@@ -33,6 +39,7 @@ Transaction results:
 - If success is False, report the actual returned error message.
 - Never invent transaction results, prices, inventory contents or gold amounts.
 """
+
 
 character_instructions = instructions + """
 
