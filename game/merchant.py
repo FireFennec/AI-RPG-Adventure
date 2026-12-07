@@ -1,102 +1,83 @@
 from game.character import load_character, save_character
+from game.items import load_items, get_item_by_name
+from game.inventory import add_item, remove_item
 
-def shop_list():
-    items = [
-        {
-            "id": 1,
-            "name": "wooden short sword",
-            "price": 20
-        },
-        {
-            "id": 2,
-            "name": "simple bow",
-            "price": 10
-         },
-        {
-            "id": 3,
-            "name": "wooden shield",
-            "price": 10
-         },
-        {
-            "id": 4,
-            "name": "wooden great sword",
-            "price": 35
+
+def shop_list() -> list[dict]:
+    return load_items()
+
+
+def buy_item(item_name: str) -> dict:
+    item = get_item_by_name(item_name)
+
+    if item is None:
+        return {
+            "success": False,
+            "message": "Item not found."
         }
-    ]
 
-    return items
+    character = load_character()
 
-def buy_item(item_id):
-    items = shop_list()
+    if not character:
+        return {
+            "success": False,
+            "message": "Character data not found."
+        }
 
-    for item in items:
-        if item["id"] == item_id:
+    price = item["price"]
 
-            character = load_character()
+    if character["gold"] < price:
+        return {
+            "success": False,
+            "message": "Not enough gold to purchase the item."
+        }
 
-            if not character:
-                return {
-                    "success": False,
-                    "message": "Character data not found.",
-                }
+    add_item(character["inventory"], item["id"])
 
-            if item["price"] <= character["gold"]:
-                character["gold"] -= item["price"]
-                character["inventory"].append(item["name"])
+    character["gold"] -= price
 
-                save_character(character)
-
-                return {
-                    "success": True,
-                    "item": item["name"],
-                    "price": item["price"],
-                    "remaining_gold": character["gold"]
-                }
-
-            return {
-                "success": False,
-                "message": "Not enough gold to purchase the item.",
-            }
+    save_character(character)
 
     return {
-        "success": False,
-        "message": "Item not found."
+        "success": True,
+        "item": item["name"],
+        "price": price,
+        "remaining_gold": character["gold"]
     }
 
-def sell_item(item_id):
-    items = shop_list()
 
-    for item in items:
-        if item["id"] == item_id:
-            character = load_character()
+def sell_item(item_name: str) -> dict:
+    item = get_item_by_name(item_name)
 
-            if not character:
-                return {
-                    "success": False,
-                    "message": "Character data not found."
-                }
+    if item is None:
+        return {
+            "success": False,
+            "message": "Item not found."
+        }
 
-            if item["name"] not in character["inventory"]:
-                return {
-                    "success": False,
-                    "message": "Item not found in inventory."
-                }
+    character = load_character()
 
-            sell_price = int(item["price"]) // 2
+    if not character:
+        return {
+            "success": False,
+            "message": "Character data not found."
+        }
 
-            character["inventory"].remove(item["name"])
-            character["gold"] += sell_price
+    if not remove_item(character["inventory"], item["id"]):
+        return {
+            "success": False,
+            "message": "Item not found in inventory."
+        }
 
-            save_character(character)
+    sell_price = item["price"] // 2
 
-            return {
-                "success": True,
-                "item": item["name"],
-                "price": sell_price,
-                "remaining_gold": character["gold"]
-            }
+    character["gold"] += sell_price
+
+    save_character(character)
 
     return {
-        "success": False,
-        "message": "Item not found."
+        "success": True,
+        "item": item["name"],
+        "price": sell_price,
+        "remaining_gold": character["gold"]
     }

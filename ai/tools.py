@@ -8,28 +8,30 @@ empty_parameters: dict[str, object] = {
     "additionalProperties": False
 }
 
+
 item_parameters: dict[str, object] = {
     "type": "object",
     "properties": {
-        "item_id": {
-            "type": "integer",
+        "item_name": {
+            "type": "string",
             "description": (
-                "The exact item ID obtained from the latest shop_list result. "
-                "Never guess or use an ID from conversation history."
+                "The exact item name obtained from the latest "
+                "shop_list result. Never invent item names."
             )
         }
     },
-    "required": ["item_id"],
+    "required": ["item_name"],
     "additionalProperties": False
 }
+
 
 tools: list[FunctionToolParam] = [
     FunctionToolParam(
         type="function",
         name="shop_list",
         description=(
-            "Returns the current shop catalog with item IDs, names and prices. "
-            "Must be called before every purchase or sale."
+            "Returns the current item catalog, including names, "
+            "IDs, categories, prices and descriptions."
         ),
         parameters=empty_parameters,
         strict=True
@@ -38,9 +40,8 @@ tools: list[FunctionToolParam] = [
         type="function",
         name="show_character",
         description=(
-            "Returns the current character information, including name, "
-            "level, gold and inventory. Always call this tool when the "
-            "player requests current character information."
+            "Returns current character information, including "
+            "name, level, gold and detailed inventory with quantities."
         ),
         parameters=empty_parameters,
         strict=True
@@ -49,10 +50,9 @@ tools: list[FunctionToolParam] = [
         type="function",
         name="buy_item",
         description=(
-            "Purchases one item when the player clearly requests a purchase. "
-            "Call shop_list first and wait for its result. "
-            "Use the exact ID matching the requested item name. "
-            "Never guess an item ID."
+            "Purchases one item when the player clearly requests "
+            "a purchase. Call shop_list first and use the exact "
+            "item name from the catalog."
         ),
         parameters=item_parameters,
         strict=True
@@ -61,11 +61,9 @@ tools: list[FunctionToolParam] = [
         type="function",
         name="sell_item",
         description=(
-            "Sells one owned item for half of its catalog price, rounded down. "
-            "Only call when the player clearly requests a sale. "
-            "Call shop_list first and wait for its result. "
-            "Use the exact ID matching the requested item name. "
-            "Never guess an item ID."
+            "Sells one owned item for half of its catalog price, "
+            "rounded down. Call shop_list first and use the "
+            "exact item name from the catalog."
         ),
         parameters=item_parameters,
         strict=True
