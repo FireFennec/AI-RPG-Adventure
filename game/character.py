@@ -2,6 +2,7 @@ from config import CHARACTER_FILE
 from storage.json_storage import load_json, save_json
 from game.inventory import migrate_inventory
 from game.items import get_item_by_id
+from game.stats import migrate_stats
 
 
 def load_character() -> dict:
@@ -10,6 +11,10 @@ def load_character() -> dict:
     if character:
         character["inventory"] = migrate_inventory(
             character["inventory"]
+        )
+
+        character["stats"] = migrate_stats(
+            character.get("stats", {})
         )
 
     return character
@@ -40,7 +45,16 @@ def show_info() -> dict:
             "quantity": entry["quantity"]
         })
 
-    return {
-        **character,
-        "inventory": detailed_inventory
-    }
+    character["inventory"] = detailed_inventory
+    character.pop("stats", None)
+
+    return character
+
+
+def show_character_stats() -> dict:
+    character = load_character()
+
+    if not character:
+        return {}
+
+    return character["stats"]

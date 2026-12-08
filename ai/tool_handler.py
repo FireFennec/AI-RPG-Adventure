@@ -1,20 +1,26 @@
 import json
 from inspect import signature
 from openai.types.responses.response_input_param import FunctionCallOutput
+
 from game.merchant import shop_list, buy_item, sell_item
-from game.character import show_info
+from game.character import show_info, show_character_stats
 from ai.prompts import character_instructions
 
 
 TOOL_HANDLERS = {
     "shop_list": shop_list,
     "show_character": show_info,
+    "show_character_stats": show_character_stats,
     "buy_item": buy_item,
     "sell_item": sell_item
 }
 
 
-def process_tool_calls(response, selected_instructions: str) -> tuple[list[FunctionCallOutput], str]:
+def process_tool_calls(
+    response,
+    selected_instructions: str
+) -> tuple[list[FunctionCallOutput], str]:
+
     function_results: list[FunctionCallOutput] = []
 
     for output in response.output:
@@ -28,7 +34,6 @@ def process_tool_calls(response, selected_instructions: str) -> tuple[list[Funct
                 "success": False,
                 "message": "Unknown tool."
             }
-
         else:
             try:
                 arguments = json.loads(output.arguments)
@@ -39,11 +44,13 @@ def process_tool_calls(response, selected_instructions: str) -> tuple[list[Funct
                     "success": False,
                     "message": "Invalid tool arguments."
                 }
-
             else:
                 result = handler(**arguments)
 
-                if output.name == "show_character":
+                if output.name in (
+                    "show_character",
+                    "show_character_stats"
+                ):
                     selected_instructions = character_instructions
 
         function_result: FunctionCallOutput = {
