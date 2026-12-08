@@ -1,4 +1,3 @@
-
 # AI RPG Adventure
 
 ## About the Project
@@ -52,6 +51,13 @@ game logic handled by Python.
 - JSON file error handling
 - Temporary file cleanup
 - Protection against incomplete JSON file writes
+- Persistent character statistics
+- Centralized default statistic values
+- Automatic legacy character statistics migration
+- Preservation of existing statistic values
+- Dedicated character statistics display
+- Categorized character statistics
+- Separation of character profile and statistics
 
 ## Technologies
 
@@ -75,7 +81,8 @@ AI-RPG-Adventure/
 │   ├── character.py
 │   ├── inventory.py
 │   ├── items.py
-│   └── merchant.py
+│   ├── merchant.py
+│   └── stats.py
 ├── storage/
 │   ├── __init__.py
 │   ├── history.py
@@ -109,7 +116,7 @@ application configuration.
 | Package | Responsibility |
 |---|---|
 | `ai/` | AI communication, tool definitions, tool execution, and AI instructions. |
-| `game/` | Character management, item catalog, inventory management, merchant functionality, and game mechanics. |
+| `game/` | Character management, character statistics, item catalog, inventory management, merchant functionality, and game mechanics. |
 | `storage/` | Centralized JSON persistence and conversation history management. |
 | `data/` | Persistent JSON data, item definitions, and example data files. |
 
@@ -122,10 +129,11 @@ application configuration.
 | `ai/tool_handler.py` | Function registry, dynamic tool execution, argument structure validation, unknown tool handling, and instruction switching. |
 | `ai/tools.py` | Typed AI tool definitions and reusable parameter schemas. |
 | `ai/prompts.py` | AI instructions and behavior configuration. |
-| `game/character.py` | Character persistence, inventory migration, and detailed character information. |
+| `game/character.py` | Character persistence, inventory and statistics migration, character profile and statistics display. |
 | `game/items.py` | Catalog loading and lookup by ID or name. |
 | `game/inventory.py` | Inventory migration, quantity lookup, addition, and removal. |
 | `game/merchant.py` | Shop catalog, item purchasing, item selling, price calculation, and transaction validation. |
+| `game/stats.py` | Default character statistics and automatic statistics migration. |
 | `storage/history.py` | Conversation history management using centralized JSON storage. |
 | `storage/json_storage.py` | Centralized JSON loading, atomic saving, data type validation, and file error handling. |
 | `config.py` | Centralized application settings, AI model configuration, safety limits, and file paths. |
@@ -143,7 +151,7 @@ Persistent application data is stored in the `data/` directory.
 | File | Responsibility |
 |---|---|
 | `character.example.json` | Example character data used for initial setup. |
-| `character.json` | Current character profile, gold, level, and inventory. |
+| `character.json` | Current character profile, gold, level, inventory, and statistics. |
 | `history.json` | Persistent conversation history. |
 | `items.json` | Shared item catalog. |
 
@@ -284,6 +292,148 @@ Equipment slots, individual item durability, unique item instances,
 and inventory capacity limits are not implemented. Full validation of
 catalog entries and inventory references is not implemented.
 
+## Character Statistics System
+
+Characters have persistent statistics stored in their character
+JSON files.
+
+Default statistic values are centrally defined in `game/stats.py`.
+
+The system contains 12 character statistics represented by 14
+individual data fields, including separate maximum and current
+values for HP and MP.
+
+### Available Statistics
+
+| Category | Statistic | Default Value |
+|---|---|---:|
+| Resources | Maximum HP | 100 |
+| Resources | Current HP | 100 |
+| Resources | Maximum MP | 50 |
+| Resources | Current MP | 50 |
+| Offensive | Physical damage | 10 |
+| Offensive | Magical damage | 10 |
+| Offensive | Attack speed | 1.0 |
+| Defensive | Physical defense | 5 |
+| Defensive | Magical defense | 5 |
+| Defensive | Dodge | 5 |
+| Defensive | Status resistance | 5 |
+| Physical | Carrying capacity | 50 |
+| Personal | Charisma | 10 |
+| Personal | Perception | 10 |
+
+### Character Statistics Data Structure
+
+Statistics are stored in a dedicated `stats` dictionary within
+the character data.
+
+```json
+{
+    "stats": {
+        "max_hp": 100,
+        "current_hp": 100,
+        "max_mp": 50,
+        "current_mp": 50,
+        "physical_damage": 10,
+        "magical_damage": 10,
+        "attack_speed": 1.0,
+        "physical_defense": 5,
+        "magical_defense": 5,
+        "dodge": 5,
+        "status_resistance": 5,
+        "carrying_capacity": 50,
+        "charisma": 10,
+        "perception": 10
+    }
+}
+```
+
+Statistics are stored alongside the character's name, level,
+gold, and inventory.
+
+### Statistics Management
+
+| Function | Responsibility |
+|---|---|
+| `get_default_stats()` | Returns an independent copy of the default statistics. |
+| `migrate_stats()` | Adds missing statistics while preserving existing values. |
+| `show_character_stats()` | Returns the current character statistics. |
+
+The `game/stats.py` module is responsible for default statistic
+values and statistics migration.
+
+The `game/character.py` module is responsible for loading,
+saving, and retrieving the statistics of a specific character.
+
+### Automatic Statistics Migration
+
+Existing characters receive missing statistics automatically
+when their data is loaded.
+
+The migration process supports:
+
+- Characters without an existing statistics dictionary.
+- Characters with partially defined statistics.
+- Characters with already initialized statistics.
+- Future additions to the default statistics dictionary.
+
+Existing statistic values are preserved during migration.
+
+Invalid statistics data structures raise a validation error.
+
+Migrated statistics are initially available in memory and are
+persisted on the next successful character save.
+
+### Character Statistics Display
+
+The AI is instructed to use the dedicated `show_character_stats`
+tool when the player explicitly requests a character statistics
+overview.
+
+Statistics are displayed in categorized groups using a neutral
+game interface.
+
+The available categories are:
+
+- Resources.
+- Offensive statistics.
+- Defensive statistics.
+- Physical attributes.
+- Personal attributes.
+
+HP and MP are displayed using their current and maximum values.
+
+The standard character overview does not include statistics.
+
+The `show_character` and `show_character_stats` tools provide
+separate views of the character's data.
+
+### Statistics Persistence
+
+Character statistics are saved using the existing centralized
+character persistence system.
+
+Merchant transactions preserve existing character statistics
+when updating gold and inventory.
+
+Statistics are not modified by purchasing or selling items.
+
+### Current Statistics Limitations
+
+Statistics are currently informational only.
+
+They do not affect combat, equipment, inventory capacity,
+character progression, or other game mechanics.
+
+Individual statistic value validation, regeneration,
+damage calculation, and level scaling are not implemented.
+
+Statistic units, percentage-based calculations, and derived
+statistic formulas have not yet been defined.
+
+AI tool usage is guided by instructions but is not
+programmatically enforced.
+
 ## Getting Started
 
 ### 1. Install Dependencies
@@ -308,10 +458,15 @@ Create `data/character.json` by copying
 `data/character.example.json`.
 
 The character file contains the player's initial character
-information, gold, level, and inventory.
+information, gold, level, inventory, and statistics.
 
 The shared `data/items.json` file is included in the repository.
-Existing legacy character inventories are migrated automatically.
+
+Existing legacy character inventories are migrated automatically,
+and missing character statistics are initialized during loading.
+
+Migrated character data is persisted on the next successful
+character save.
 
 The `data/history.json` file is created automatically when
 conversation history is first successfully saved.
@@ -383,7 +538,8 @@ natural language interactions with Python game logic.
 | Tool | Responsibility |
 |---|---|
 | `shop_list` | Displays available merchant items. |
-| `show_character` | Displays current character information. |
+| `show_character` | Displays current character information without statistics. |
+| `show_character_stats` | Displays current character statistics. |
 | `buy_item` | Purchases an item using its catalog name. |
 | `sell_item` | Sells an owned item using its catalog name. |
 
@@ -394,6 +550,17 @@ a centralized function registry.
 
 The AI is responsible for interpreting player requests, while
 Python is responsible for executing and validating game actions.
+
+### Dynamic AI Instruction Switching
+
+The AI acts as a fantasy merchant during normal conversations
+and shopping interactions.
+
+When the `show_character` or `show_character_stats` tool is
+executed, the application switches to neutral character
+information instructions for the subsequent AI response.
+
+This separates merchant roleplay from character data presentation.
 
 ### Name-Based Item Identification
 
@@ -477,6 +644,7 @@ The application currently handles:
 - Unknown legacy item names and invalid migration entries.
 - Unknown item IDs during detailed inventory display.
 - Invalid inventory quantities.
+- Invalid character statistics data structure.
 - Unknown transaction items, insufficient gold, and unowned items.
 
 ## Testing
@@ -493,9 +661,46 @@ Check application syntax:
 python -m compileall ai game storage config.py main.py
 ```
 
-Catalog lookup, inventory migration, quantity operations, and merchant
-transactions have been checked manually. A comprehensive automated
-suite for game mechanics and AI interactions is not yet implemented.
+### Manual Game Logic Testing
+
+The following functionality has been checked manually:
+
+- Item catalog loading.
+- Item lookup by ID and name.
+- Legacy inventory migration.
+- Inventory quantity management.
+- Item purchasing and selling.
+- Default character statistics initialization.
+- Migration of missing character statistics.
+- Preservation of existing statistic values.
+- Loading complete character data.
+- Separate character statistics retrieval.
+- Standard character overview without statistics.
+- Character statistics tool registration.
+- Character statistics persistence.
+- Preservation of statistics during merchant transactions.
+
+### Manual AI Integration Testing
+
+The following AI interactions have been checked manually:
+
+- Displaying character statistics.
+- Displaying standard character information.
+- Displaying the merchant catalog.
+- Purchasing an item.
+- Selling an item.
+- Displaying unchanged statistics after purchasing an item.
+- Verifying the final character profile and persistent data.
+
+The observed responses and final character data matched the
+expected game state.
+
+AI instruction compliance is not guaranteed. Individual tool
+calls were not independently traced during these integration
+checks.
+
+A comprehensive automated suite for game mechanics and AI
+interactions is not yet implemented.
 
 ## Project Status
 
@@ -505,7 +710,8 @@ project.
 The current implementation focuses on building a maintainable
 foundation for AI-driven interactions, persistent game data,
 merchant functionality, centralized item definitions, quantity-based
-inventory management, and future RPG mechanics.
+inventory management, persistent character statistics, and future
+RPG mechanics.
 
 New features are gradually introduced through dedicated Git
 branches and reviewed through GitHub pull requests.

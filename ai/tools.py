@@ -41,7 +41,19 @@ tools: list[FunctionToolParam] = [
         name="show_character",
         description=(
             "Returns current character information, including "
-            "name, level, gold and detailed inventory with quantities."
+            "name, level, gold and detailed inventory with quantities. "
+            "Does not include character statistics."
+        ),
+        parameters=empty_parameters,
+        strict=True
+    ),
+    FunctionToolParam(
+        type="function",
+        name="show_character_stats",
+        description=(
+            "Returns the current character statistics. "
+            "Use only when the player explicitly requests "
+            "an overview of character statistics."
         ),
         parameters=empty_parameters,
         strict=True

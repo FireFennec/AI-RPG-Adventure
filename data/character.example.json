@@ -2,5 +2,25 @@
     "name": "Frien",
     "level": 1,
     "gold": 100,
-    "inventory": []
+    "inventory": [],
+    "stats": {
+        "max_hp": 100,
+        "current_hp": 100,
+        "max_mp": 50,
+        "current_mp": 50,
+
+        "physical_damage": 10,
+        "magical_damage": 10,
+        "attack_speed": 1.0,
+
+        "physical_defense": 5,
+        "magical_defense": 5,
+        "dodge": 5,
+        "status_resistance": 5,
+
+        "carrying_capacity": 50,
+
+        "charisma": 10,
+        "perception": 10
+    }
 }
