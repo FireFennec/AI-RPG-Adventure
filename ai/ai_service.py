@@ -1,4 +1,10 @@
 import openai
+
+from openai.types.responses import (
+    EasyInputMessageParam,
+    ResponseInputParam
+)
+
 from ai.tools import tools
 from ai.prompts import instructions
 from ai.tool_handler import process_tool_calls
@@ -10,9 +16,15 @@ from config import (
 )
 
 
-def generate_response(client: openai.OpenAI, history: list) -> str:
+def generate_response(
+    client: openai.OpenAI,
+    history: list[EasyInputMessageParam]
+) -> str:
     selected_instructions = instructions
-    recent_history = history[-MAX_HISTORY_MESSAGES:]
+
+    recent_history: ResponseInputParam = list(
+        history[-MAX_HISTORY_MESSAGES:]
+    )
 
     response = client.responses.create(
         model=AI_MODEL,
@@ -60,10 +72,12 @@ def generate_response(client: openai.OpenAI, history: list) -> str:
             selected_instructions
         )
 
+        tool_input: ResponseInputParam = list(function_results)
+
         response = client.responses.create(
             model=AI_MODEL,
             previous_response_id=response.id,
-            input=function_results,
+            input=tool_input,
             instructions=selected_instructions,
             tools=tools,
             max_output_tokens=MAX_OUTPUT_TOKENS

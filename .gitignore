@@ -1,16 +1,25 @@
-# Virtual environments
+# Python virtual environments
 .venv/
 venv/
-
-# IDE configuration
-.idea/
 
 # Python cache
 __pycache__/
 *.pyc
 *.pyo
 
-# Environment variables
+# Static type checking
+.mypy_cache/
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+
+# IDE
+.idea/
+.vscode/
+
+# Environment and credentials
 .env
 .env.*
 !.env.example
@@ -18,3 +27,7 @@ __pycache__/
 # Local game data
 /data/character.json
 /data/history.json
+
+# Operating system
+.DS_Store
+Thumbs.db

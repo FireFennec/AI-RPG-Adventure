@@ -1,13 +1,15 @@
 from game.character import load_character, save_character
 from game.items import load_items, get_item_by_name
 from game.inventory import add_item, remove_item
+from models.item import ItemData
+from models.transaction import TransactionResult
 
 
-def shop_list() -> list[dict]:
+def shop_list() -> list[ItemData]:
     return load_items()
 
 
-def buy_item(item_name: str) -> dict:
+def buy_item(item_name: str) -> TransactionResult:
     item = get_item_by_name(item_name)
 
     if item is None:
@@ -18,7 +20,7 @@ def buy_item(item_name: str) -> dict:
 
     character = load_character()
 
-    if not character:
+    if character is None:
         return {
             "success": False,
             "message": "Character data not found."
@@ -46,7 +48,7 @@ def buy_item(item_name: str) -> dict:
     }
 
 
-def sell_item(item_name: str) -> dict:
+def sell_item(item_name: str) -> TransactionResult:
     item = get_item_by_name(item_name)
 
     if item is None:
@@ -57,7 +59,7 @@ def sell_item(item_name: str) -> dict:
 
     character = load_character()
 
-    if not character:
+    if character is None:
         return {
             "success": False,
             "message": "Character data not found."

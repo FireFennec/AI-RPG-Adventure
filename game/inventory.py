@@ -1,46 +1,42 @@
-from game.items import get_item_by_name
+from game.items import load_items
+from models.inventory import InventoryEntry
+from validation.inventory import validate_inventory
 
 
-def migrate_inventory(inventory: list) -> list[dict]:
-    migrated_inventory = []
+def migrate_inventory(inventory: list[object]) -> list[InventoryEntry]:
+    items = load_items()
+
+    if all(isinstance(entry, dict) for entry in inventory):
+        return validate_inventory(inventory, items)
+
+    migrated_inventory: list[InventoryEntry] = []
 
     for entry in inventory:
-        if isinstance(entry, dict):
-            item_id = entry["item_id"]
-            quantity = entry["quantity"]
+        if not isinstance(entry, str):
+            raise ValueError("Invalid legacy inventory entry.")
 
-        elif isinstance(entry, str):
-            item = get_item_by_name(entry)
+        normalized_name = entry.strip().casefold()
 
-            if item is None:
-                raise ValueError(f"Unknown inventory item: {entry}")
+        item = next(
+            (
+                item for item in items
+                if item["name"].strip().casefold() == normalized_name
+            ),
+            None
+        )
 
-            item_id = item["id"]
-            quantity = 1
+        if item is None:
+            raise ValueError(f"Unknown inventory item: {entry}")
 
-        else:
-            raise ValueError("Invalid inventory entry.")
+        add_item(migrated_inventory, item["id"])
 
-        if type(item_id) is not int or item_id <= 0:
-            raise ValueError("Invalid item ID.")
-
-        if type(quantity) is not int or quantity <= 0:
-            raise ValueError("Invalid item quantity.")
-
-        for migrated_item in migrated_inventory:
-            if migrated_item["item_id"] == item_id:
-                migrated_item["quantity"] += quantity
-                break
-        else:
-            migrated_inventory.append({
-                "item_id": item_id,
-                "quantity": quantity
-            })
-
-    return migrated_inventory
+    return validate_inventory(migrated_inventory, items)
 
 
-def get_item_quantity(inventory: list[dict], item_id: int) -> int:
+def get_item_quantity(
+    inventory: list[InventoryEntry],
+    item_id: int
+) -> int:
     for entry in inventory:
         if entry["item_id"] == item_id:
             return entry["quantity"]
@@ -49,10 +45,13 @@ def get_item_quantity(inventory: list[dict], item_id: int) -> int:
 
 
 def add_item(
-    inventory: list[dict],
+    inventory: list[InventoryEntry],
     item_id: int,
     quantity: int = 1
 ) -> None:
+    if type(item_id) is not int or item_id <= 0:
+        raise ValueError("Invalid item ID.")
+
     if type(quantity) is not int or quantity <= 0:
         raise ValueError("Invalid item quantity.")
 
@@ -68,10 +67,13 @@ def add_item(
 
 
 def remove_item(
-    inventory: list[dict],
+    inventory: list[InventoryEntry],
     item_id: int,
     quantity: int = 1
 ) -> bool:
+    if type(item_id) is not int or item_id <= 0:
+        raise ValueError("Invalid item ID.")
+
     if type(quantity) is not int or quantity <= 0:
         raise ValueError("Invalid item quantity.")
 

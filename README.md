@@ -58,10 +58,18 @@ game logic handled by Python.
 - Dedicated character statistics display
 - Categorized character statistics
 - Separation of character profile and statistics
+- TypedDict models for game data and transaction results
+- Strict static type checking with Mypy
+- Runtime validation of catalogs, inventories, statistics, and characters
+- Character validation before saving and after migration on loading
+- Typed AI communication and validated conversation history
+- Automated validation and merchant integration tests
 
 ## Technologies
 
-- Python
+- Python 3.13 (development environment)
+- Mypy
+- unittest
 - OpenAI API
 - JSON
 - Git and GitHub
@@ -87,6 +95,19 @@ AI-RPG-Adventure/
 │   ├── __init__.py
 │   ├── history.py
 │   └── json_storage.py
+├── models/
+│   ├── __init__.py
+│   ├── item.py
+│   ├── inventory.py
+│   ├── stats.py
+│   ├── character.py
+│   └── transaction.py
+├── validation/
+│   ├── __init__.py
+│   ├── items.py
+│   ├── inventory.py
+│   ├── stats.py
+│   └── character.py
 ├── data/
 │   ├── character.example.json
 │   ├── character.json
@@ -95,6 +116,9 @@ AI-RPG-Adventure/
 ├── main.py
 ├── config.py
 ├── test_storage.py
+├── test_validation.py
+├── pyproject.toml
+├── requirements-dev.txt
 ├── requirements.txt
 ├── .gitignore
 └── README.md
@@ -118,6 +142,8 @@ application configuration.
 | `ai/` | AI communication, tool definitions, tool execution, and AI instructions. |
 | `game/` | Character management, character statistics, item catalog, inventory management, merchant functionality, and game mechanics. |
 | `storage/` | Centralized JSON persistence and conversation history management. |
+| `models/` | Typed dictionary definitions for game data and transaction results. |
+| `validation/` | Runtime validation of game data and cross-field constraints. |
 | `data/` | Persistent JSON data, item definitions, and example data files. |
 
 ### Module Responsibilities
@@ -129,13 +155,22 @@ application configuration.
 | `ai/tool_handler.py` | Function registry, dynamic tool execution, argument structure validation, unknown tool handling, and instruction switching. |
 | `ai/tools.py` | Typed AI tool definitions and reusable parameter schemas. |
 | `ai/prompts.py` | AI instructions and behavior configuration. |
-| `game/character.py` | Character persistence, inventory and statistics migration, character profile and statistics display. |
-| `game/items.py` | Catalog loading and lookup by ID or name. |
+| `game/character.py` | Character persistence, validation on load and save, migration, and character information display. |
+| `game/items.py` | Validated catalog loading and lookup by ID or name. |
 | `game/inventory.py` | Inventory migration, quantity lookup, addition, and removal. |
 | `game/merchant.py` | Shop catalog, item purchasing, item selling, price calculation, and transaction validation. |
 | `game/stats.py` | Default character statistics and automatic statistics migration. |
-| `storage/history.py` | Conversation history management using centralized JSON storage. |
+| `storage/history.py` | Typed conversation history management and validation on loading. |
 | `storage/json_storage.py` | Centralized JSON loading, atomic saving, data type validation, and file error handling. |
+| `models/item.py` | ItemData model. |
+| `models/inventory.py` | InventoryEntry and DetailedInventoryEntry models. |
+| `models/stats.py` | CharacterStats model. |
+| `models/character.py` | CharacterBase, CharacterData, and CharacterOverview models. |
+| `models/transaction.py` | Typed success and failure results for merchant transactions. |
+| `validation/items.py` | Catalog fields, unique IDs and normalized names. |
+| `validation/inventory.py` | Inventory fields, quantities, unique IDs and catalog references. |
+| `validation/stats.py` | Statistic types, ranges and HP/MP consistency. |
+| `validation/character.py` | Character fields and nested inventory and statistics validation. |
 | `config.py` | Centralized application settings, AI model configuration, safety limits, and file paths. |
 
 The dynamic tool registry allows new AI tools to be added without
@@ -176,8 +211,8 @@ The storage module provides:
 - Temporary file cleanup.
 - File error handling.
 
-The `load_json()` function uses a generic type variable to associate
-the expected return type with the provided default value.
+The `load_json()` function uses type overloads to associate the
+expected dictionary or list return type with the provided default value.
 
 Character data is loaded as a dictionary, while conversation
 history and the item catalog are loaded as lists.
@@ -235,13 +270,14 @@ categories, purchase prices, and descriptions.
 }
 ```
 
-Item IDs and names should be unique. Existing IDs must remain stable
-because inventories reference them. Full catalog schema and uniqueness
-validation are not yet implemented.
+Item IDs and normalized names must be unique. Existing IDs must remain
+stable because inventories reference them. Every catalog load validates
+required fields, positive integer IDs, non-negative integer prices,
+and non-empty names, categories and descriptions.
 
 `game/items.py` provides `load_items()`, `get_item_by_id()`, and
-`get_item_by_name()`. Name lookup ignores case and surrounding input
-whitespace. Unknown items return `None`; missing or empty catalogs
+`get_item_by_name()`. Name lookup ignores case and surrounding whitespace in both
+input and catalog names. Unknown items return `None`; missing or empty catalogs
 raise a validation error.
 
 ## Inventory Management
@@ -262,12 +298,12 @@ Item definitions are not duplicated in character files.
 
 | Function | Responsibility |
 |---|---|
-| `migrate_inventory()` | Converts legacy entries and combines duplicates. |
+| `migrate_inventory()` | Converts legacy names and validates current-format entries. |
 | `get_item_quantity()` | Returns the owned quantity, or zero. |
 | `add_item()` | Adds an item or increases its quantity. |
 | `remove_item()` | Reduces quantity or removes the final entry. |
 
-Addition and removal require positive integer quantities. Removing
+Addition and removal require positive integer IDs and quantities. Removing
 more copies than owned returns `False` without changing the inventory.
 Inventory functions operate in memory; merchant functions manage gold
 and persistence.
@@ -277,20 +313,20 @@ and persistence.
 Legacy inventories such as `["simple bow", "simple bow"]` are converted
 into `[{"item_id": 2, "quantity": 2}]` when character data is loaded.
 Already migrated entries are supported, and repeated migration does not
-increase quantities. Unknown legacy names raise a validation error.
+increase quantities. Unknown legacy names, unknown catalog IDs,
+duplicate IDs in current-format inventories, and mixed legacy/current
+formats raise validation errors.
 The migrated format is persisted on the next successful character save.
 
 ### Detailed Inventory Display
 
 `show_info()` combines inventory quantities with catalog definitions
-for the AI. Unknown catalog IDs raise a validation error when detailed
-information is requested.
+for the AI. Unknown catalog IDs are rejected during character loading and saving.
 
 ### Current Inventory Limitations
 
 Equipment slots, individual item durability, unique item instances,
-and inventory capacity limits are not implemented. Full validation of
-catalog entries and inventory references is not implemented.
+and inventory capacity limits are not implemented.
 
 ## Character Statistics System
 
@@ -379,7 +415,8 @@ The migration process supports:
 
 Existing statistic values are preserved during migration.
 
-Invalid statistics data structures raise a validation error.
+Invalid statistics data structures and values raise a validation error
+after missing fields have been initialized.
 
 Migrated statistics are initially available in memory and are
 persisted on the next successful character save.
@@ -425,14 +462,59 @@ Statistics are currently informational only.
 They do not affect combat, equipment, inventory capacity,
 character progression, or other game mechanics.
 
-Individual statistic value validation, regeneration,
-damage calculation, and level scaling are not implemented.
+Regeneration, damage calculation, and level scaling are not implemented.
 
 Statistic units, percentage-based calculations, and derived
 statistic formulas have not yet been defined.
 
 AI tool usage is guided by instructions but is not
 programmatically enforced.
+
+## Strong Typing and Data Validation
+
+The `models/` package defines dictionary-based data contracts using
+Python `TypedDict`. These contracts preserve the existing JSON format
+while allowing Mypy to detect incorrect field names, value types,
+and incompatible function arguments before execution.
+
+Merchant transaction results use a union of success and failure models,
+distinguished by the literal `success` field. AI messages, responses,
+and tool outputs use OpenAI SDK types.
+
+### Runtime Validation
+
+Static typing does not validate JSON content at runtime. The separate
+`validation/` package checks external game data and returns typed models.
+
+| Data | Validation rules |
+|---|---|
+| Item catalog | Non-empty list, required fields, unique positive integer IDs, unique normalized names, non-negative integer prices. |
+| Inventory | Positive integer IDs and quantities, existing catalog references, no duplicate IDs. Empty inventories are allowed. |
+| Statistics | All 14 fields after migration, non-negative integer values except maximum HP (at least 1), finite positive attack speed, current HP/MP not exceeding their maxima. |
+| Character | Non-empty name, positive integer level, non-negative integer gold, valid inventory and statistics. |
+| Conversation history | Dictionary entries with user or assistant roles and string content, checked on loading. |
+
+Boolean values are rejected where numeric game values are expected.
+Invalid game data raises `ValueError` rather than being silently accepted.
+
+### Validation and Persistence
+
+- Catalogs are validated on every load.
+- Character loading migrates legacy inventory and statistics before validating the complete character.
+- Missing character files return `None`; existing empty character objects are rejected.
+- Character saving validates the complete character before atomic JSON replacement.
+- Invalid character data cannot be saved through `save_character()`.
+
+### Current Limitations
+
+- TypedDict provides static contracts, not runtime enforcement by itself.
+- Unknown fields are omitted from validated game data.
+- Missing statistics are filled with defaults during loading; saves are not versioned, so missing legacy fields cannot be distinguished from accidentally deleted fields.
+- Partial statistics with a reduced maximum and a missing current value may fail validation if the default current value exceeds the maximum.
+- Mixed legacy and current inventory formats are rejected.
+- Catalogs and nested data may be validated more than once per operation.
+- Direct low-level JSON writes do not perform game-specific validation.
+- Tool argument structure checking does not independently enforce every argument value type or AI intent.
 
 ## Getting Started
 
@@ -443,6 +525,12 @@ the required dependencies:
 
 ```
 pip install -r requirements.txt
+```
+
+For development and static type checking, also install:
+
+```bash
+pip install -r requirements-dev.txt
 ```
 
 ### 2. Configure the OpenAI API Key
@@ -642,9 +730,11 @@ The application currently handles:
 - JSON file writing errors.
 - Missing or empty item catalogs.
 - Unknown legacy item names and invalid migration entries.
-- Unknown item IDs during detailed inventory display.
-- Invalid inventory quantities.
-- Invalid character statistics data structure.
+- Unknown or duplicate inventory item IDs.
+- Invalid catalog fields and duplicate catalog IDs or names.
+- Invalid inventory quantities and mixed inventory formats.
+- Invalid character fields and statistic values.
+- Invalid conversation history entries.
 - Unknown transaction items, insufficient gold, and unowned items.
 
 ## Testing
@@ -655,10 +745,39 @@ Run the existing JSON storage checks:
 python test_storage.py
 ```
 
-Check application syntax:
+### Automated Validation and Integration Tests
 
 ```bash
-python -m compileall ai game storage config.py main.py
+python -m unittest test_validation
+```
+
+The suite contains 17 tests covering catalog validation, inventory
+migration and validation, statistics migration and validation,
+character loading and saving, and merchant transactions.
+
+Character writes use temporary directories, leaving actual player data
+unchanged. Tests depend on the current shared catalog and its prices.
+No OpenAI API calls are made by this suite.
+
+### Static Type Checking
+
+Install development dependencies and run:
+
+```bash
+python -m mypy
+```
+
+Mypy runs in strict mode using `pyproject.toml`. It checks application
+modules, models, validators and `test_validation.py`. The existing
+`test_storage.py` is outside the configured type-checking scope.
+
+At completion of the strong typing feature, all 17 validation tests
+passed and Mypy reported no issues in 28 source files.
+
+Check application syntax if needed:
+
+```bash
+python -m compileall ai game storage models validation config.py main.py
 ```
 
 ### Manual Game Logic Testing
@@ -692,15 +811,16 @@ The following AI interactions have been checked manually:
 - Displaying unchanged statistics after purchasing an item.
 - Verifying the final character profile and persistent data.
 
-The observed responses and final character data matched the
-expected game state.
+The latest manual smoke test confirmed normal conversation, catalog
+display, character overview, statistics display, and application exit.
+Merchant transaction logic is also covered by automated tests.
 
 AI instruction compliance is not guaranteed. Individual tool
 calls were not independently traced during these integration
 checks.
 
-A comprehensive automated suite for game mechanics and AI
-interactions is not yet implemented.
+Automated validation and merchant integration tests are implemented.
+A comprehensive automated suite for AI interactions is not yet implemented.
 
 ## Project Status
 
@@ -710,8 +830,8 @@ project.
 The current implementation focuses on building a maintainable
 foundation for AI-driven interactions, persistent game data,
 merchant functionality, centralized item definitions, quantity-based
-inventory management, persistent character statistics, and future
-RPG mechanics.
+inventory management, persistent character statistics, static typing,
+runtime data validation, automated tests, and future RPG mechanics.
 
 New features are gradually introduced through dedicated Git
 branches and reviewed through GitHub pull requests.

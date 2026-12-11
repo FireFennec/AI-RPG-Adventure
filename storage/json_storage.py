@@ -1,16 +1,31 @@
 import json
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from typing import TypeVar
+from typing import overload
+from collections.abc import Mapping, Sequence
 
 
-T = TypeVar("T", dict, list)
+@overload
+def load_json(
+    path: Path,
+    default: dict[str, object]
+) -> dict[str, object]: ...
 
 
-def load_json(path: Path, default: T) -> T:
+@overload
+def load_json(
+    path: Path,
+    default: list[object]
+) -> list[object]: ...
+
+
+def load_json(
+    path: Path,
+    default: dict[str, object] | list[object]
+) -> dict[str, object] | list[object]:
     try:
         with path.open("r", encoding="utf-8") as read_file:
-            data = json.load(read_file)
+            data: object = json.load(read_file)
 
     except FileNotFoundError:
         return default
@@ -21,14 +36,20 @@ def load_json(path: Path, default: T) -> T:
     except OSError as error:
         raise OSError(f"Unable to read file: {path}") from error
 
-    if not isinstance(data, type(default)):
-        raise ValueError(f"Unexpected data type in file: {path}")
+    if isinstance(default, dict) and isinstance(data, dict):
+        return data
 
-    return data
+    if isinstance(default, list) and isinstance(data, list):
+        return data
+
+    raise ValueError(f"Unexpected data type in file: {path}")
 
 
-def save_json(path: Path, data: dict | list) -> None:
-    temp_path = None
+def save_json(
+    path: Path,
+    data: Mapping[str, object] | Sequence[object]
+) -> None:
+    temp_path: Path | None = None
 
     try:
         with NamedTemporaryFile(
