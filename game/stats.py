@@ -1,4 +1,8 @@
-DEFAULT_STATS: dict[str, int | float] = {
+from models.stats import CharacterStats
+from validation.stats import validate_stats
+
+
+DEFAULT_STATS: CharacterStats = {
     "max_hp": 100,
     "current_hp": 100,
     "max_mp": 50,
@@ -20,15 +24,17 @@ DEFAULT_STATS: dict[str, int | float] = {
 }
 
 
-def get_default_stats() -> dict[str, int | float]:
+def get_default_stats() -> CharacterStats:
     return DEFAULT_STATS.copy()
 
 
-def migrate_stats(stats: dict) -> dict:
+def migrate_stats(stats: object) -> CharacterStats:
     if not isinstance(stats, dict):
         raise ValueError("Invalid character statistics.")
 
-    migrated_stats = get_default_stats()
-    migrated_stats.update(stats)
+    migrated_stats = {
+        **get_default_stats(),
+        **stats
+    }
 
-    return migrated_stats
+    return validate_stats(migrated_stats)

@@ -1,5 +1,8 @@
 import json
 from inspect import signature
+from collections.abc import Callable
+
+from openai.types.responses import Response
 from openai.types.responses.response_input_param import FunctionCallOutput
 
 from game.merchant import shop_list, buy_item, sell_item
@@ -7,7 +10,7 @@ from game.character import show_info, show_character_stats
 from ai.prompts import character_instructions
 
 
-TOOL_HANDLERS = {
+TOOL_HANDLERS: dict[str, Callable[..., object]] = {
     "shop_list": shop_list,
     "show_character": show_info,
     "show_character_stats": show_character_stats,
@@ -17,7 +20,7 @@ TOOL_HANDLERS = {
 
 
 def process_tool_calls(
-    response,
+    response: Response,
     selected_instructions: str
 ) -> tuple[list[FunctionCallOutput], str]:
 
@@ -28,6 +31,7 @@ def process_tool_calls(
             continue
 
         handler = TOOL_HANDLERS.get(output.name)
+        result: object
 
         if handler is None:
             result = {
