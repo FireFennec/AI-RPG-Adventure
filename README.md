@@ -28,7 +28,9 @@ game logic handled by Python.
 - Centralized item catalog
 - Item lookup by ID and case-insensitive name
 - Quantity-based inventory and automatic item stacking
-- Automatic legacy inventory migration
+- Item weight and quantity-based inventory weight calculation
+- Carrying capacity enforcement for item acquisition
+- Remaining carrying capacity display
 - Detailed inventory display
 - Name-based AI transaction arguments
 - Item purchasing and selling
@@ -53,7 +55,6 @@ game logic handled by Python.
 - Protection against incomplete JSON file writes
 - Persistent character statistics
 - Centralized default statistic values
-- Automatic legacy character statistics migration
 - Preservation of existing statistic values
 - Dedicated character statistics display
 - Categorized character statistics
@@ -61,7 +62,7 @@ game logic handled by Python.
 - TypedDict models for game data and transaction results
 - Strict static type checking with Mypy
 - Runtime validation of catalogs, inventories, statistics, and characters
-- Character validation before saving and after migration on loading
+- Character validation before saving and on loading
 - Typed AI communication and validated conversation history
 - Automated validation and merchant integration tests
 
@@ -69,6 +70,7 @@ game logic handled by Python.
 
 - Python 3.13 (development environment)
 - Mypy
+- Decimal arithmetic (Python standard library)
 - unittest
 - OpenAI API
 - JSON
@@ -155,11 +157,11 @@ application configuration.
 | `ai/tool_handler.py` | Function registry, dynamic tool execution, argument structure validation, unknown tool handling, and instruction switching. |
 | `ai/tools.py` | Typed AI tool definitions and reusable parameter schemas. |
 | `ai/prompts.py` | AI instructions and behavior configuration. |
-| `game/character.py` | Character persistence, validation on load and save, migration, and character information display. |
+| `game/character.py` | Character persistence, validation on load and save, and character information and weight display. |
 | `game/items.py` | Validated catalog loading and lookup by ID or name. |
-| `game/inventory.py` | Inventory migration, quantity lookup, addition, and removal. |
+| `game/inventory.py` | Inventory weight, remaining capacity, capacity checks, quantity lookup, addition, and removal. |
 | `game/merchant.py` | Shop catalog, item purchasing, item selling, price calculation, and transaction validation. |
-| `game/stats.py` | Default character statistics and automatic statistics migration. |
+| `game/stats.py` | Default character statistics. |
 | `storage/history.py` | Typed conversation history management and validation on loading. |
 | `storage/json_storage.py` | Centralized JSON loading, atomic saving, data type validation, and file error handling. |
 | `models/item.py` | ItemData model. |
@@ -167,7 +169,7 @@ application configuration.
 | `models/stats.py` | CharacterStats model. |
 | `models/character.py` | CharacterBase, CharacterData, and CharacterOverview models. |
 | `models/transaction.py` | Typed success and failure results for merchant transactions. |
-| `validation/items.py` | Catalog fields, unique IDs and normalized names. |
+| `validation/items.py` | Catalog fields, finite non-negative weights, unique IDs and normalized names. |
 | `validation/inventory.py` | Inventory fields, quantities, unique IDs and catalog references. |
 | `validation/stats.py` | Statistic types, ranges and HP/MP consistency. |
 | `validation/character.py` | Character fields and nested inventory and statistics validation. |
@@ -258,7 +260,7 @@ write protection, or transaction rollback across multiple files.
 ## Centralized Item Catalog
 
 The shared catalog in `data/items.json` defines item IDs, names,
-categories, purchase prices, and descriptions.
+categories, purchase prices, weights in kilograms, and descriptions.
 
 ```json
 {
@@ -266,6 +268,7 @@ categories, purchase prices, and descriptions.
     "name": "simple bow",
     "category": "weapon",
     "price": 10,
+    "weight": 1.5,
     "description": "A simple wooden bow."
 }
 ```
@@ -273,7 +276,7 @@ categories, purchase prices, and descriptions.
 Item IDs and normalized names must be unique. Existing IDs must remain
 stable because inventories reference them. Every catalog load validates
 required fields, positive integer IDs, non-negative integer prices,
-and non-empty names, categories and descriptions.
+finite non-negative numeric weights, and non-empty names, categories and descriptions.
 
 `game/items.py` provides `load_items()`, `get_item_by_id()`, and
 `get_item_by_name()`. Name lookup ignores case and surrounding whitespace in both
@@ -298,9 +301,11 @@ Item definitions are not duplicated in character files.
 
 | Function | Responsibility |
 |---|---|
-| `migrate_inventory()` | Converts legacy names and validates current-format entries. |
+| `get_inventory_weight()` | Calculates total inventory weight. |
+| `get_remaining_capacity()` | Calculates capacity minus current weight. |
+| `can_carry_item()` | Checks whether a requested quantity fits. |
 | `get_item_quantity()` | Returns the owned quantity, or zero. |
-| `add_item()` | Adds an item or increases its quantity. |
+| `add_item()` | Adds an item or increases its quantity only if capacity permits. |
 | `remove_item()` | Reduces quantity or removes the final entry. |
 
 Addition and removal require positive integer IDs and quantities. Removing
@@ -308,25 +313,56 @@ more copies than owned returns `False` without changing the inventory.
 Inventory functions operate in memory; merchant functions manage gold
 and persistence.
 
-### Automatic Inventory Migration
+### Inventory Format
 
-Legacy inventories such as `["simple bow", "simple bow"]` are converted
-into `[{"item_id": 2, "quantity": 2}]` when character data is loaded.
-Already migrated entries are supported, and repeated migration does not
-increase quantities. Unknown legacy names, unknown catalog IDs,
-duplicate IDs in current-format inventories, and mixed legacy/current
-formats raise validation errors.
-The migrated format is persisted on the next successful character save.
+Only the current ID-and-quantity format is supported. Legacy name-based inventories are rejected rather than migrated.
 
 ### Detailed Inventory Display
 
 `show_info()` combines inventory quantities with catalog definitions
-for the AI. Unknown catalog IDs are rejected during character loading and saving.
+for the AI, including unit weights, total weight, maximum capacity and remaining capacity. Unknown catalog IDs are rejected during character loading and saving.
 
 ### Current Inventory Limitations
 
-Equipment slots, individual item durability, unique item instances,
-and inventory capacity limits are not implemented.
+Equipment slots, individual item durability, and unique item instances are not implemented.
+
+## Inventory Weight and Carrying Capacity System
+
+Each catalog item defines its weight in kilograms. The current catalog contains:
+
+| Item | Weight (kg) |
+|---|---:|
+| wooden short sword | 2.5 |
+| simple bow | 1.5 |
+| wooden shield | 4.0 |
+| wooden great sword | 6.0 |
+
+### Weight Calculation
+
+Total inventory weight is the sum of each item's unit weight multiplied by its quantity. Remaining capacity is the character's `carrying_capacity` statistic minus total inventory weight. The default capacity is 50 kg.
+
+For example, three bows and one shield weigh `3 × 1.5 + 4 = 8.5 kg`, leaving 41.5 kg of capacity.
+
+`game/inventory.py` uses `Decimal` constructed from the string representation of validated weights to avoid common binary floating-point accumulation errors. The character overview converts calculated weights to floats for JSON serialization. Calculated values are not stored in character files.
+
+### Acquisition Rules
+
+- `can_carry_item()` checks the requested item and quantity against remaining capacity.
+- `add_item()` returns `False` without changing the inventory when capacity is insufficient.
+- Reaching the exact capacity is allowed.
+- Invalid IDs or quantities raise `ValueError`.
+- Existing overloaded inventories remain valid, with negative remaining capacity; further acquisitions are blocked until sufficient capacity is available.
+- Removing or selling items releases capacity, including when already overloaded.
+
+For example, an inventory weighing 48 kg can accept a 1.5 kg bow but cannot accept a 4 kg shield at a capacity of 50 kg.
+
+### Character Overview and AI
+
+`CharacterOverview` includes `inventory_weight`, `carrying_capacity`, and `remaining_capacity`. The AI is instructed to display these values and catalog weights in kilograms rather than calculate them itself. Python enforces capacity independently of AI responses.
+
+### Limitations
+
+There are no movement penalties or other encumbrance effects. Weight calculations depend on the current catalog, which may be loaded repeatedly during an operation. AI tool execution is not guaranteed by instructions alone.
 
 ## Character Statistics System
 
@@ -354,7 +390,7 @@ values for HP and MP.
 | Defensive | Magical defense | 5 |
 | Defensive | Dodge | 5 |
 | Defensive | Status resistance | 5 |
-| Physical | Carrying capacity | 50 |
+| Physical | Carrying capacity | 50 kg |
 | Personal | Charisma | 10 |
 | Personal | Perception | 10 |
 
@@ -392,34 +428,17 @@ gold, and inventory.
 | Function | Responsibility |
 |---|---|
 | `get_default_stats()` | Returns an independent copy of the default statistics. |
-| `migrate_stats()` | Adds missing statistics while preserving existing values. |
 | `show_character_stats()` | Returns the current character statistics. |
 
 The `game/stats.py` module is responsible for default statistic
-values and statistics migration.
+values.
 
 The `game/character.py` module is responsible for loading,
 saving, and retrieving the statistics of a specific character.
 
-### Automatic Statistics Migration
+### Required Statistics
 
-Existing characters receive missing statistics automatically
-when their data is loaded.
-
-The migration process supports:
-
-- Characters without an existing statistics dictionary.
-- Characters with partially defined statistics.
-- Characters with already initialized statistics.
-- Future additions to the default statistics dictionary.
-
-Existing statistic values are preserved during migration.
-
-Invalid statistics data structures and values raise a validation error
-after missing fields have been initialized.
-
-Migrated statistics are initially available in memory and are
-persisted on the next successful character save.
+All 14 statistic fields must be present in existing character data. Missing fields are rejected rather than automatically initialized. New characters can use `get_default_stats()`.
 
 ### Character Statistics Display
 
@@ -440,7 +459,7 @@ The available categories are:
 
 HP and MP are displayed using their current and maximum values.
 
-The standard character overview does not include statistics.
+The standard character overview excludes the full statistics list but includes carrying capacity and inventory weight information.
 
 The `show_character` and `show_character_stats` tools provide
 separate views of the character's data.
@@ -457,15 +476,11 @@ Statistics are not modified by purchasing or selling items.
 
 ### Current Statistics Limitations
 
-Statistics are currently informational only.
-
-They do not affect combat, equipment, inventory capacity,
-character progression, or other game mechanics.
+Carrying capacity now limits inventory acquisition. Other statistics remain informational and do not yet affect combat, equipment or character progression.
 
 Regeneration, damage calculation, and level scaling are not implemented.
 
-Statistic units, percentage-based calculations, and derived
-statistic formulas have not yet been defined.
+Carrying capacity is measured in kilograms. Other statistic units, percentage-based calculations, and derived statistic formulas have not yet been defined.
 
 AI tool usage is guided by instructions but is not
 programmatically enforced.
@@ -488,9 +503,9 @@ Static typing does not validate JSON content at runtime. The separate
 
 | Data | Validation rules |
 |---|---|
-| Item catalog | Non-empty list, required fields, unique positive integer IDs, unique normalized names, non-negative integer prices. |
+| Item catalog | Non-empty list, required fields, unique positive integer IDs, unique normalized names, non-negative integer prices, finite non-negative numeric weights. |
 | Inventory | Positive integer IDs and quantities, existing catalog references, no duplicate IDs. Empty inventories are allowed. |
-| Statistics | All 14 fields after migration, non-negative integer values except maximum HP (at least 1), finite positive attack speed, current HP/MP not exceeding their maxima. |
+| Statistics | All 14 required fields, non-negative integer values except maximum HP (at least 1), finite positive attack speed, current HP/MP not exceeding their maxima. |
 | Character | Non-empty name, positive integer level, non-negative integer gold, valid inventory and statistics. |
 | Conversation history | Dictionary entries with user or assistant roles and string content, checked on loading. |
 
@@ -500,7 +515,7 @@ Invalid game data raises `ValueError` rather than being silently accepted.
 ### Validation and Persistence
 
 - Catalogs are validated on every load.
-- Character loading migrates legacy inventory and statistics before validating the complete character.
+- Character loading directly validates the complete current-format character.
 - Missing character files return `None`; existing empty character objects are rejected.
 - Character saving validates the complete character before atomic JSON replacement.
 - Invalid character data cannot be saved through `save_character()`.
@@ -509,9 +524,7 @@ Invalid game data raises `ValueError` rather than being silently accepted.
 
 - TypedDict provides static contracts, not runtime enforcement by itself.
 - Unknown fields are omitted from validated game data.
-- Missing statistics are filled with defaults during loading; saves are not versioned, so missing legacy fields cannot be distinguished from accidentally deleted fields.
-- Partial statistics with a reduced maximum and a missing current value may fail validation if the default current value exceeds the maximum.
-- Mixed legacy and current inventory formats are rejected.
+- Legacy inventories and incomplete statistics are not supported. Saves are not versioned.
 - Catalogs and nested data may be validated more than once per operation.
 - Direct low-level JSON writes do not perform game-specific validation.
 - Tool argument structure checking does not independently enforce every argument value type or AI intent.
@@ -550,11 +563,7 @@ information, gold, level, inventory, and statistics.
 
 The shared `data/items.json` file is included in the repository.
 
-Existing legacy character inventories are migrated automatically,
-and missing character statistics are initialized during loading.
-
-Migrated character data is persisted on the next successful
-character save.
+Existing character files must use the current inventory format and contain all required statistics. Automatic legacy migration is no longer supported.
 
 The `data/history.json` file is created automatically when
 conversation history is first successfully saved.
@@ -596,6 +605,9 @@ When purchasing an item, the application validates:
 - Whether the item exists.
 - Whether character data is available.
 - Whether the player has enough gold.
+- Whether the item fits within the remaining carrying capacity.
+
+A rejected purchase due to insufficient capacity leaves gold and inventory unchanged.
 
 After a successful purchase, one copy is added to the inventory
 and its price is deducted from the player's gold. Existing item
@@ -612,7 +624,7 @@ price, rounded down to the nearest integer.
 
 After a successful sale, the quantity is reduced by one and the
 selling price is added to the player's gold. The entry is removed
-when its quantity reaches zero. Each transaction handles one copy.
+when its quantity reaches zero. Each transaction handles one copy. Selling reduces inventory weight and releases carrying capacity.
 
 The updated character data is saved to persistent storage.
 
@@ -626,7 +638,7 @@ natural language interactions with Python game logic.
 | Tool | Responsibility |
 |---|---|
 | `shop_list` | Displays available merchant items. |
-| `show_character` | Displays current character information without statistics. |
+| `show_character` | Displays character information, inventory weights and carrying capacity without the full statistics list. |
 | `show_character_stats` | Displays current character statistics. |
 | `buy_item` | Purchases an item using its catalog name. |
 | `sell_item` | Sells an owned item using its catalog name. |
@@ -665,6 +677,8 @@ transactions and use exact catalog names.
 Tool use is not programmatically enforced. The AI can skip a tool,
 select an incorrect existing item, or report stale information.
 Actual character files and transaction results remain authoritative.
+
+A manual integration test confirmed that the AI reported a successful bow sale without a corresponding persisted transaction. Direct execution of `sell_item()` succeeded. The exact AI-side cause has not been traced; reliable intent routing and tool enforcement remain future work.
 
 ## Application Configuration
 
@@ -729,10 +743,10 @@ The application currently handles:
 - JSON file reading errors.
 - JSON file writing errors.
 - Missing or empty item catalogs.
-- Unknown legacy item names and invalid migration entries.
+- Invalid item weights and insufficient carrying capacity.
 - Unknown or duplicate inventory item IDs.
 - Invalid catalog fields and duplicate catalog IDs or names.
-- Invalid inventory quantities and mixed inventory formats.
+- Invalid inventory quantities and unsupported inventory formats.
 - Invalid character fields and statistic values.
 - Invalid conversation history entries.
 - Unknown transaction items, insufficient gold, and unowned items.
@@ -751,13 +765,9 @@ python test_storage.py
 python -m unittest test_validation
 ```
 
-The suite contains 17 tests covering catalog validation, inventory
-migration and validation, statistics migration and validation,
-character loading and saving, and merchant transactions.
+The suite contains 30 tests covering catalog and weight validation, inventory and statistics validation, character loading and saving, weight and capacity calculations, acquisition limits, character overview and merchant transactions.
 
-Character writes use temporary directories, leaving actual player data
-unchanged. Tests depend on the current shared catalog and its prices.
-No OpenAI API calls are made by this suite.
+Character writes use temporary directories, leaving actual player data unchanged. Tests depend on the current shared catalog, prices and weights. No OpenAI API calls are made by this suite.
 
 ### Static Type Checking
 
@@ -771,8 +781,7 @@ Mypy runs in strict mode using `pyproject.toml`. It checks application
 modules, models, validators and `test_validation.py`. The existing
 `test_storage.py` is outside the configured type-checking scope.
 
-At completion of the strong typing feature, all 17 validation tests
-passed and Mypy reported no issues in 28 source files.
+At completion of the inventory weight feature, all 30 tests passed (0.069 seconds). Mypy and storage checks were also reported successful during local testing.
 
 Check application syntax if needed:
 
@@ -782,45 +791,13 @@ python -m compileall ai game storage models validation config.py main.py
 
 ### Manual Game Logic Testing
 
-The following functionality has been checked manually:
-
-- Item catalog loading.
-- Item lookup by ID and name.
-- Legacy inventory migration.
-- Inventory quantity management.
-- Item purchasing and selling.
-- Default character statistics initialization.
-- Migration of missing character statistics.
-- Preservation of existing statistic values.
-- Loading complete character data.
-- Separate character statistics retrieval.
-- Standard character overview without statistics.
-- Character statistics tool registration.
-- Character statistics persistence.
-- Preservation of statistics during merchant transactions.
+Direct Python testing confirmed that selling a simple bow updates gold, removes the inventory entry, reduces total weight from 1.5 kg to zero, and restores remaining capacity from 48.5 kg to 50 kg.
 
 ### Manual AI Integration Testing
 
-The following AI interactions have been checked manually:
+The latest manual test confirmed catalog prices and weights, character overview, purchase of a simple bow, updated inventory weight, and categorized character statistics. The AI reported a successful sale, but direct inspection showed that the bow and gold were unchanged. A subsequent direct Python sale succeeded.
 
-- Displaying character statistics.
-- Displaying standard character information.
-- Displaying the merchant catalog.
-- Purchasing an item.
-- Selling an item.
-- Displaying unchanged statistics after purchasing an item.
-- Verifying the final character profile and persistent data.
-
-The latest manual smoke test confirmed normal conversation, catalog
-display, character overview, statistics display, and application exit.
-Merchant transaction logic is also covered by automated tests.
-
-AI instruction compliance is not guaranteed. Individual tool
-calls were not independently traced during these integration
-checks.
-
-Automated validation and merchant integration tests are implemented.
-A comprehensive automated suite for AI interactions is not yet implemented.
+AI tool calls were not independently traced, so the exact cause remains unconfirmed. Automated game logic tests passed, but reliable AI transaction execution remains an open issue. A comprehensive automated AI integration suite is not yet implemented.
 
 ## Project Status
 
@@ -831,7 +808,7 @@ The current implementation focuses on building a maintainable
 foundation for AI-driven interactions, persistent game data,
 merchant functionality, centralized item definitions, quantity-based
 inventory management, persistent character statistics, static typing,
-runtime data validation, automated tests, and future RPG mechanics.
+runtime data validation, automated tests, inventory weight and carrying capacity enforcement, and future RPG mechanics.
 
 New features are gradually introduced through dedicated Git
 branches and reviewed through GitHub pull requests.

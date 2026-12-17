@@ -6,4 +6,5 @@ class ItemData(TypedDict):
     name: str
     category: str
     price: int
+    weight: float
     description: str

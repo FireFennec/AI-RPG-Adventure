@@ -1,8 +1,10 @@
+
+from decimal import Decimal
+
 from config import CHARACTER_FILE
 from storage.json_storage import load_json, save_json
-from game.inventory import migrate_inventory
 from game.items import get_item_by_id, load_items
-from game.stats import migrate_stats
+from game.inventory import get_inventory_weight
 from models.character import CharacterData, CharacterOverview
 from models.inventory import DetailedInventoryEntry
 from models.stats import CharacterStats
@@ -14,17 +16,6 @@ def load_character() -> CharacterData | None:
         return None
 
     character = load_json(CHARACTER_FILE, {})
-
-    inventory = character.get("inventory")
-
-    if not isinstance(inventory, list):
-        raise ValueError("Invalid character inventory.")
-
-    character["inventory"] = migrate_inventory(inventory)
-
-    character["stats"] = migrate_stats(
-        character.get("stats", {})
-    )
 
     return validate_character(character, load_items())
 
@@ -59,11 +50,24 @@ def show_info() -> CharacterOverview | None:
             "quantity": entry["quantity"]
         })
 
+    inventory_weight = get_inventory_weight(
+        character["inventory"]
+    )
+
+    carrying_capacity = character["stats"]["carrying_capacity"]
+
+    remaining_capacity = (
+        Decimal(carrying_capacity) - inventory_weight
+    )
+
     return {
         "name": character["name"],
         "level": character["level"],
         "gold": character["gold"],
-        "inventory": detailed_inventory
+        "inventory": detailed_inventory,
+        "inventory_weight": float(inventory_weight),
+        "carrying_capacity": carrying_capacity,
+        "remaining_capacity": float(remaining_capacity)
     }
 
 

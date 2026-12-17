@@ -1,5 +1,4 @@
 from models.stats import CharacterStats
-from validation.stats import validate_stats
 
 
 DEFAULT_STATS: CharacterStats = {
@@ -26,15 +25,3 @@ DEFAULT_STATS: CharacterStats = {
 
 def get_default_stats() -> CharacterStats:
     return DEFAULT_STATS.copy()
-
-
-def migrate_stats(stats: object) -> CharacterStats:
-    if not isinstance(stats, dict):
-        raise ValueError("Invalid character statistics.")
-
-    migrated_stats = {
-        **get_default_stats(),
-        **stats
-    }
-
-    return validate_stats(migrated_stats)
