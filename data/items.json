@@ -4,6 +4,7 @@
         "name": "wooden short sword",
         "category": "weapon",
         "price": 20,
+        "weight": 2.5,
         "description": "A basic wooden short sword."
     },
     {
@@ -11,6 +12,7 @@
         "name": "simple bow",
         "category": "weapon",
         "price": 10,
+        "weight": 1.5,
         "description": "A simple wooden bow."
     },
     {
@@ -18,6 +20,7 @@
         "name": "wooden shield",
         "category": "shield",
         "price": 10,
+        "weight": 4.0,
         "description": "A basic wooden shield."
     },
     {
@@ -25,6 +28,7 @@
         "name": "wooden great sword",
         "category": "weapon",
         "price": 35,
+        "weight": 6.0,
         "description": "A large wooden sword."
     }
 ]

@@ -1,4 +1,21 @@
+from math import isfinite
+
 from models.item import ItemData
+
+
+def validate_weight(data: object) -> float:
+    if isinstance(data, bool) or not isinstance(data, (int, float)):
+        raise ValueError("Invalid item weight.")
+
+    try:
+        weight = float(data)
+    except OverflowError as error:
+        raise ValueError("Invalid item weight.") from error
+
+    if not isfinite(weight) or weight < 0:
+        raise ValueError("Invalid item weight.")
+
+    return weight
 
 
 def validate_item(data: object) -> ItemData:
@@ -9,6 +26,7 @@ def validate_item(data: object) -> ItemData:
     name = data.get("name")
     category = data.get("category")
     price = data.get("price")
+    weight = validate_weight(data.get("weight"))
     description = data.get("description")
 
     if type(item_id) is not int or item_id <= 0:
@@ -31,6 +49,7 @@ def validate_item(data: object) -> ItemData:
         "name": name,
         "category": category,
         "price": price,
+        "weight": weight,
         "description": description
     }
 

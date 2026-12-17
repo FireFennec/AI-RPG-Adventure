@@ -1,36 +1,75 @@
+from decimal import Decimal
+
 from game.items import load_items
 from models.inventory import InventoryEntry
-from validation.inventory import validate_inventory
 
 
-def migrate_inventory(inventory: list[object]) -> list[InventoryEntry]:
+def get_inventory_weight(
+    inventory: list[InventoryEntry]
+) -> Decimal:
     items = load_items()
 
-    if all(isinstance(entry, dict) for entry in inventory):
-        return validate_inventory(inventory, items)
+    item_weights = {
+        item["id"]: Decimal(str(item["weight"]))
+        for item in items
+    }
 
-    migrated_inventory: list[InventoryEntry] = []
+    total_weight = Decimal("0")
 
     for entry in inventory:
-        if not isinstance(entry, str):
-            raise ValueError("Invalid legacy inventory entry.")
+        item_id = entry["item_id"]
 
-        normalized_name = entry.strip().casefold()
+        if item_id not in item_weights:
+            raise ValueError(f"Unknown item ID: {item_id}")
 
-        item = next(
-            (
-                item for item in items
-                if item["name"].strip().casefold() == normalized_name
-            ),
-            None
+        total_weight += (
+            item_weights[item_id] * entry["quantity"]
         )
 
-        if item is None:
-            raise ValueError(f"Unknown inventory item: {entry}")
+    return total_weight
 
-        add_item(migrated_inventory, item["id"])
 
-    return validate_inventory(migrated_inventory, items)
+def get_remaining_capacity(
+    inventory: list[InventoryEntry],
+    carrying_capacity: int
+) -> Decimal:
+    current_weight = get_inventory_weight(inventory)
+
+    return Decimal(carrying_capacity) - current_weight
+
+
+def can_carry_item(
+    inventory: list[InventoryEntry],
+    carrying_capacity: int,
+    item_id: int,
+    quantity: int = 1
+) -> bool:
+    if type(item_id) is not int or item_id <= 0:
+        raise ValueError("Invalid item ID.")
+
+    if type(quantity) is not int or quantity <= 0:
+        raise ValueError("Invalid item quantity.")
+
+    items = load_items()
+
+    item = next(
+        (item for item in items if item["id"] == item_id),
+        None
+    )
+
+    if item is None:
+        raise ValueError(f"Unknown item ID: {item_id}")
+
+    remaining_capacity = get_remaining_capacity(
+        inventory,
+        carrying_capacity
+    )
+
+    additional_weight = (
+        Decimal(str(item["weight"])) * quantity
+    )
+
+    return additional_weight <= remaining_capacity
 
 
 def get_item_quantity(
@@ -46,24 +85,29 @@ def get_item_quantity(
 
 def add_item(
     inventory: list[InventoryEntry],
+    carrying_capacity: int,
     item_id: int,
     quantity: int = 1
-) -> None:
-    if type(item_id) is not int or item_id <= 0:
-        raise ValueError("Invalid item ID.")
-
-    if type(quantity) is not int or quantity <= 0:
-        raise ValueError("Invalid item quantity.")
+) -> bool:
+    if not can_carry_item(
+        inventory,
+        carrying_capacity,
+        item_id,
+        quantity
+    ):
+        return False
 
     for entry in inventory:
         if entry["item_id"] == item_id:
             entry["quantity"] += quantity
-            return
+            return True
 
     inventory.append({
         "item_id": item_id,
         "quantity": quantity
     })
+
+    return True
 
 
 def remove_item(

@@ -17,3 +17,6 @@ class CharacterData(CharacterBase):
 
 class CharacterOverview(CharacterBase):
     inventory: list[DetailedInventoryEntry]
+    inventory_weight: float
+    carrying_capacity: int
+    remaining_capacity: float

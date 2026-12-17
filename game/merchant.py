@@ -34,7 +34,15 @@ def buy_item(item_name: str) -> TransactionResult:
             "message": "Not enough gold to purchase the item."
         }
 
-    add_item(character["inventory"], item["id"])
+    if not add_item(
+        character["inventory"],
+        character["stats"]["carrying_capacity"],
+        item["id"]
+    ):
+        return {
+            "success": False,
+            "message": "Not enough carrying capacity to purchase the item."
+        }
 
     character["gold"] -= price
 
