@@ -22,5 +22,15 @@
 
         "charisma": 10,
         "perception": 10
+    },
+    "equipment": {
+        "primary_weapon": null,
+        "secondary_weapon": null,
+        "body_armor": null,
+        "pants": null,
+        "boots": null,
+        "gloves": null,
+        "helmet": null,
+        "shoulders": null
     }
 }

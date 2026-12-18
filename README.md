@@ -65,6 +65,14 @@ game logic handled by Python.
 - Character validation before saving and on loading
 - Typed AI communication and validated conversation history
 - Automated validation and merchant integration tests
+- Eight persistent equipment slots
+- One-handed and two-handed weapon restrictions
+- Dual wielding and shield support
+- Equipment compatibility and ownership validation
+- Inventory-to-equipment transfers and reverse transfers
+- Combined inventory and equipment weight calculation
+- Dedicated equipment overview and AI tools
+- Automated equipment integration tests
 
 ## Technologies
 
@@ -86,9 +94,13 @@ AI-RPG-Adventure/
 │   ├── prompts.py
 │   ├── tool_handler.py
 │   └── tools.py
+├── enums/
+│   ├── __init__.py
+│   └── equipment_slot.py
 ├── game/
 │   ├── __init__.py
 │   ├── character.py
+│   ├── equipment.py
 │   ├── inventory.py
 │   ├── items.py
 │   ├── merchant.py
@@ -103,12 +115,15 @@ AI-RPG-Adventure/
 │   ├── inventory.py
 │   ├── stats.py
 │   ├── character.py
+│   ├── equipment.py
+│   ├── equipment_result.py
 │   └── transaction.py
 ├── validation/
 │   ├── __init__.py
 │   ├── items.py
 │   ├── inventory.py
 │   ├── stats.py
+│   ├── equipment.py
 │   └── character.py
 ├── data/
 │   ├── character.example.json
@@ -119,6 +134,7 @@ AI-RPG-Adventure/
 ├── config.py
 ├── test_storage.py
 ├── test_validation.py
+├── test_equipment.py
 ├── pyproject.toml
 ├── requirements-dev.txt
 ├── requirements.txt
@@ -142,9 +158,10 @@ application configuration.
 | Package | Responsibility |
 |---|---|
 | `ai/` | AI communication, tool definitions, tool execution, and AI instructions. |
-| `game/` | Character management, character statistics, item catalog, inventory management, merchant functionality, and game mechanics. |
+| `enums/` | Shared equipment slot enumeration. |
+| `game/` | Equipment management, character management, character statistics, item catalog, inventory management, merchant functionality, and game mechanics. |
 | `storage/` | Centralized JSON persistence and conversation history management. |
-| `models/` | Typed dictionary definitions for game data and transaction results. |
+| `models/` | Typed dictionary definitions for game data, equipment and transaction results. |
 | `validation/` | Runtime validation of game data and cross-field constraints. |
 | `data/` | Persistent JSON data, item definitions, and example data files. |
 
@@ -159,7 +176,9 @@ application configuration.
 | `ai/prompts.py` | AI instructions and behavior configuration. |
 | `game/character.py` | Character persistence, validation on load and save, and character information and weight display. |
 | `game/items.py` | Validated catalog loading and lookup by ID or name. |
-| `game/inventory.py` | Inventory weight, remaining capacity, capacity checks, quantity lookup, addition, and removal. |
+| `game/equipment.py` | Default equipment, equipping, unequipping and equipment overview. |
+| `enums/equipment_slot.py` | EquipmentSlot string enumeration. |
+| `game/inventory.py` | Inventory and equipment weight, remaining capacity, capacity checks, quantity lookup, addition, and removal. |
 | `game/merchant.py` | Shop catalog, item purchasing, item selling, price calculation, and transaction validation. |
 | `game/stats.py` | Default character statistics. |
 | `storage/history.py` | Typed conversation history management and validation on loading. |
@@ -168,11 +187,14 @@ application configuration.
 | `models/inventory.py` | InventoryEntry and DetailedInventoryEntry models. |
 | `models/stats.py` | CharacterStats model. |
 | `models/character.py` | CharacterBase, CharacterData, and CharacterOverview models. |
+| `models/equipment.py` | EquipmentData, EquipmentSlotKey and EquipmentOverview. |
+| `models/equipment_result.py` | Typed equipment operation results. |
 | `models/transaction.py` | Typed success and failure results for merchant transactions. |
-| `validation/items.py` | Catalog fields, finite non-negative weights, unique IDs and normalized names. |
+| `validation/equipment.py` | Slot completeness, catalog references, compatibility and weapon combinations. |
+| `validation/items.py` | Equipment metadata, catalog fields, finite non-negative weights, unique IDs and normalized names. |
 | `validation/inventory.py` | Inventory fields, quantities, unique IDs and catalog references. |
 | `validation/stats.py` | Statistic types, ranges and HP/MP consistency. |
-| `validation/character.py` | Character fields and nested inventory and statistics validation. |
+| `validation/character.py` | Character fields and nested inventory, equipment and statistics validation. |
 | `config.py` | Centralized application settings, AI model configuration, safety limits, and file paths. |
 
 The dynamic tool registry allows new AI tools to be added without
@@ -188,7 +210,7 @@ Persistent application data is stored in the `data/` directory.
 | File | Responsibility |
 |---|---|
 | `character.example.json` | Example character data used for initial setup. |
-| `character.json` | Current character profile, gold, level, inventory, and statistics. |
+| `character.json` | Current character profile, gold, level, inventory, equipment, and statistics. |
 | `history.json` | Persistent conversation history. |
 | `items.json` | Shared item catalog. |
 
@@ -260,7 +282,8 @@ write protection, or transaction rollback across multiple files.
 ## Centralized Item Catalog
 
 The shared catalog in `data/items.json` defines item IDs, names,
-categories, purchase prices, weights in kilograms, and descriptions.
+categories, purchase prices, weights in kilograms, descriptions,
+compatible equipment slots, and required hands.
 
 ```json
 {
@@ -269,12 +292,14 @@ categories, purchase prices, weights in kilograms, and descriptions.
     "category": "weapon",
     "price": 10,
     "weight": 1.5,
-    "description": "A simple wooden bow."
+    "description": "A simple wooden bow.",
+    "equipment_slots": ["primary_weapon"],
+    "required_hands": 2
 }
 ```
 
 Item IDs and normalized names must be unique. Existing IDs must remain
-stable because inventories reference them. Every catalog load validates
+stable because inventories and equipment reference them. Every catalog load validates
 required fields, positive integer IDs, non-negative integer prices,
 finite non-negative numeric weights, and non-empty names, categories and descriptions.
 
@@ -282,6 +307,24 @@ finite non-negative numeric weights, and non-empty names, categories and descrip
 `get_item_by_name()`. Name lookup ignores case and surrounding whitespace in both
 input and catalog names. Unknown items return `None`; missing or empty catalogs
 raise a validation error.
+
+### Equipment Metadata
+
+Every item must define `equipment_slots` and `required_hands`.
+The slot list contains unique values from `EquipmentSlot`.
+Required hands must be an integer equal to 0, 1 or 2.
+
+| Item | Compatible slots | Required hands |
+|---|---|---:|
+| wooden short sword | primary_weapon, secondary_weapon | 1 |
+| simple bow | primary_weapon | 2 |
+| wooden shield | secondary_weapon | 1 |
+| wooden great sword | primary_weapon | 2 |
+
+One-handed weapons must support both weapon slots. Two-handed weapons
+must support only the primary slot. Shields require one hand and support
+only the secondary slot. Other items require zero hands and may support
+at most one non-weapon slot. Non-equippable items use an empty slot list.
 
 ## Inventory Management
 
@@ -304,14 +347,17 @@ Item definitions are not duplicated in character files.
 | `get_inventory_weight()` | Calculates total inventory weight. |
 | `get_remaining_capacity()` | Calculates capacity minus current weight. |
 | `can_carry_item()` | Checks whether a requested quantity fits. |
-| `get_item_quantity()` | Returns the owned quantity, or zero. |
+| `get_item_quantity()` | Returns the inventory quantity, or zero. |
+| `add_item_to_inventory()` | Adds a copy without a capacity check; used for internal transfers. |
+| `get_equipment_weight()` | Calculates the weight of equipped items. |
+| `get_total_weight()` | Adds inventory and equipment weight. |
 | `add_item()` | Adds an item or increases its quantity only if capacity permits. |
 | `remove_item()` | Reduces quantity or removes the final entry. |
 
 Addition and removal require positive integer IDs and quantities. Removing
 more copies than owned returns `False` without changing the inventory.
-Inventory functions operate in memory; merchant functions manage gold
-and persistence.
+Inventory functions operate in memory; merchant and equipment functions
+manage persistence. Equipped copies are stored separately from inventory.
 
 ### Inventory Format
 
@@ -324,7 +370,7 @@ for the AI, including unit weights, total weight, maximum capacity and remaining
 
 ### Current Inventory Limitations
 
-Equipment slots, individual item durability, and unique item instances are not implemented.
+Individual item durability and unique item instances are not implemented.
 
 ## Inventory Weight and Carrying Capacity System
 
@@ -339,9 +385,15 @@ Each catalog item defines its weight in kilograms. The current catalog contains:
 
 ### Weight Calculation
 
-Total inventory weight is the sum of each item's unit weight multiplied by its quantity. Remaining capacity is the character's `carrying_capacity` statistic minus total inventory weight. The default capacity is 50 kg.
+Inventory weight is the sum of each item's unit weight multiplied by its quantity.
+Equipment weight is the sum of the weights of occupied slots, counting each slot once.
+Total weight is inventory weight plus equipment weight. Remaining capacity is
+`carrying_capacity` minus total weight. The default capacity is 50 kg.
 
-For example, three bows and one shield weigh `3 × 1.5 + 4 = 8.5 kg`, leaving 41.5 kg of capacity.
+Equipping and unequipping transfer existing items without changing total weight.
+Unequipping is allowed even when the character is overloaded.
+
+For example, three bows and one shield weigh `3 × 1.5 + 4 = 8.5 kg`, leaving 41.5 kg of capacity when no other items are equipped.
 
 `game/inventory.py` uses `Decimal` constructed from the string representation of validated weights to avoid common binary floating-point accumulation errors. The character overview converts calculated weights to floats for JSON serialization. Calculated values are not stored in character files.
 
@@ -354,15 +406,95 @@ For example, three bows and one shield weigh `3 × 1.5 + 4 = 8.5 kg`, leaving 41
 - Existing overloaded inventories remain valid, with negative remaining capacity; further acquisitions are blocked until sufficient capacity is available.
 - Removing or selling items releases capacity, including when already overloaded.
 
-For example, an inventory weighing 48 kg can accept a 1.5 kg bow but cannot accept a 4 kg shield at a capacity of 50 kg.
+For example, a combined load weighing 48 kg can accept a 1.5 kg bow but cannot accept a 4 kg shield at a capacity of 50 kg.
 
 ### Character Overview and AI
 
-`CharacterOverview` includes `inventory_weight`, `carrying_capacity`, and `remaining_capacity`. The AI is instructed to display these values and catalog weights in kilograms rather than calculate them itself. Python enforces capacity independently of AI responses.
+`CharacterOverview` includes `inventory_weight`, `equipment_weight`, `total_weight`, `carrying_capacity`, and `remaining_capacity`. The AI is instructed to display these values and catalog weights in kilograms rather than calculate them itself. Python enforces capacity independently of AI responses.
 
 ### Limitations
 
 There are no movement penalties or other encumbrance effects. Weight calculations depend on the current catalog, which may be loaded repeatedly during an operation. AI tool execution is not guaranteed by instructions alone.
+
+## Equipment System
+
+Equipment is stored separately from the inventory. Each slot contains one
+catalog item ID or `null`. Equipping removes one copy from inventory;
+unequipping returns one copy to inventory. No item definition is duplicated.
+
+### Equipment Slots
+
+| Slot identifier | Purpose |
+|---|---|
+| `primary_weapon` | One-handed or two-handed weapon |
+| `secondary_weapon` | One-handed weapon or shield |
+| `body_armor` | Body armor |
+| `pants` | Pants |
+| `boots` | Boots |
+| `gloves` | Gloves |
+| `helmet` | Helmet |
+| `shoulders` | Shoulder guards |
+
+### Persistent Equipment Data
+
+```json
+{
+    "equipment": {
+        "primary_weapon": 1,
+        "secondary_weapon": 3,
+        "body_armor": null,
+        "pants": null,
+        "boots": null,
+        "gloves": null,
+        "helmet": null,
+        "shoulders": null
+    }
+}
+```
+
+This example represents a short sword and shield weighing 6.5 kg together.
+All eight slots are required. New characters can use `get_default_equipment()`
+to obtain an independent dictionary with every slot set to `None`.
+Existing saves missing equipment are rejected rather than migrated.
+
+### Weapon and Slot Rules
+
+- The primary slot accepts one-handed and two-handed weapons.
+- The secondary slot requires an equipped one-handed primary weapon.
+- Two-handed weapons prevent secondary equipment.
+- Shields cannot occupy the primary slot.
+- Dual wielding requires two owned copies when using the same weapon twice.
+- Occupied slots cannot be automatically replaced.
+- The secondary slot must be emptied before removing the primary weapon.
+- Every equipped item must be compatible with its slot.
+
+### Equipment Operations
+
+| Function | Responsibility |
+|---|---|
+| `get_default_equipment()` | Returns independent empty equipment. |
+| `equip_item(item_name, slot_name)` | Validates and transfers one inventory copy into a slot. |
+| `unequip_item(slot_name)` | Validates and returns one equipped copy to inventory. |
+| `get_equipped_item(item_id)` | Resolves an equipped ID to catalog details. |
+| `show_equipment()` | Returns all eight slots with item details and equipment weight. |
+
+Operations validate the proposed equipment configuration before saving.
+Rejected operations leave persisted character data unchanged. Successful
+operations return a typed result containing `success`, `item` and `slot`.
+Failures return `success: False` and a message.
+
+### Integration with Inventory and Trading
+
+Equipped copies are not available for sale. A spare copy of the same item
+in inventory can still be sold. Purchases consider combined inventory and
+equipment weight. Equipping and unequipping do not alter gold or statistics.
+
+### Current Equipment Limitations
+
+Armor and clothing slots are supported by the data model, but the current
+catalog contains only weapons and a shield. Equipment does not yet grant
+statistic bonuses, combat effects or durability. AI instructions guide
+operations but do not guarantee tool execution.
 
 ## Character Statistics System
 
@@ -421,7 +553,7 @@ the character data.
 ```
 
 Statistics are stored alongside the character's name, level,
-gold, and inventory.
+gold, inventory, and equipment.
 
 ### Statistics Management
 
@@ -492,7 +624,7 @@ Python `TypedDict`. These contracts preserve the existing JSON format
 while allowing Mypy to detect incorrect field names, value types,
 and incompatible function arguments before execution.
 
-Merchant transaction results use a union of success and failure models,
+Merchant transaction and equipment operation results use a union of success and failure models,
 distinguished by the literal `success` field. AI messages, responses,
 and tool outputs use OpenAI SDK types.
 
@@ -503,10 +635,11 @@ Static typing does not validate JSON content at runtime. The separate
 
 | Data | Validation rules |
 |---|---|
-| Item catalog | Non-empty list, required fields, unique positive integer IDs, unique normalized names, non-negative integer prices, finite non-negative numeric weights. |
+| Item catalog | Non-empty list, required fields, unique positive integer IDs, unique normalized names, non-negative integer prices, finite non-negative numeric weights, valid equipment slots and required hands. |
 | Inventory | Positive integer IDs and quantities, existing catalog references, no duplicate IDs. Empty inventories are allowed. |
 | Statistics | All 14 required fields, non-negative integer values except maximum HP (at least 1), finite positive attack speed, current HP/MP not exceeding their maxima. |
-| Character | Non-empty name, positive integer level, non-negative integer gold, valid inventory and statistics. |
+| Equipment | Exactly eight slots, null or positive catalog IDs, compatible items and valid weapon combinations. |
+| Character | Non-empty name, positive integer level, non-negative integer gold, valid inventory, equipment and statistics. |
 | Conversation history | Dictionary entries with user or assistant roles and string content, checked on loading. |
 
 Boolean values are rejected where numeric game values are expected.
@@ -524,7 +657,7 @@ Invalid game data raises `ValueError` rather than being silently accepted.
 
 - TypedDict provides static contracts, not runtime enforcement by itself.
 - Unknown fields are omitted from validated game data.
-- Legacy inventories and incomplete statistics are not supported. Saves are not versioned.
+- Legacy inventories, incomplete statistics and missing equipment are not supported. Saves are not versioned.
 - Catalogs and nested data may be validated more than once per operation.
 - Direct low-level JSON writes do not perform game-specific validation.
 - Tool argument structure checking does not independently enforce every argument value type or AI intent.
@@ -559,11 +692,11 @@ Create `data/character.json` by copying
 `data/character.example.json`.
 
 The character file contains the player's initial character
-information, gold, level, inventory, and statistics.
+information, gold, level, inventory, equipment, and statistics.
 
 The shared `data/items.json` file is included in the repository.
 
-Existing character files must use the current inventory format and contain all required statistics. Automatic legacy migration is no longer supported.
+Existing character files must use the current inventory format and contain all required statistics and equipment slots. Automatic legacy migration is no longer supported.
 
 The `data/history.json` file is created automatically when
 conversation history is first successfully saved.
@@ -617,7 +750,8 @@ The updated character data is saved to persistent storage.
 
 ### Selling Items
 
-Players can sell items they currently own.
+Players can sell copies stored in their inventory. Equipped copies must
+be unequipped first; spare inventory copies remain sellable.
 
 The selling price is calculated as 50% of the original catalog
 price, rounded down to the nearest integer.
@@ -641,7 +775,10 @@ natural language interactions with Python game logic.
 | `show_character` | Displays character information, inventory weights and carrying capacity without the full statistics list. |
 | `show_character_stats` | Displays current character statistics. |
 | `buy_item` | Purchases an item using its catalog name. |
-| `sell_item` | Sells an owned item using its catalog name. |
+| `sell_item` | Sells one inventory copy using its catalog name. |
+| `show_equipment` | Returns all equipment slots and equipment weight. |
+| `equip_item` | Equips an inventory item by name and slot. |
+| `unequip_item` | Returns an equipped item to inventory by slot. |
 
 Tool definitions are stored in `ai/tools.py`.
 
@@ -656,8 +793,8 @@ Python is responsible for executing and validating game actions.
 The AI acts as a fantasy merchant during normal conversations
 and shopping interactions.
 
-When the `show_character` or `show_character_stats` tool is
-executed, the application switches to neutral character
+When `show_character`, `show_character_stats`, `show_equipment`,
+`equip_item` or `unequip_item` is executed, the application switches to neutral character
 information instructions for the subsequent AI response.
 
 This separates merchant roleplay from character data presentation.
@@ -673,6 +810,20 @@ Purchase and sale tools receive `item_name`, for example:
 Python resolves the name to the internal catalog ID. Unknown names
 are rejected. The AI is instructed to retrieve the catalog before
 transactions and use exact catalog names.
+
+### Equipment Tool Arguments
+
+Equipment tools use the exact catalog name and a slot identifier:
+
+```json
+{"item_name": "wooden short sword", "slot_name": "primary_weapon"}
+```
+
+Unequipping requires only `slot_name`. The reusable slot schema restricts
+arguments to the eight supported identifiers. AI instructions require
+current inventory and equipment information before equipping, and current
+equipment information before unequipping. These call-order requirements
+are instructions, not programmatically enforced preconditions.
 
 Tool use is not programmatically enforced. The AI can skip a tool,
 select an incorrect existing item, or report stale information.
@@ -748,6 +899,9 @@ The application currently handles:
 - Invalid catalog fields and duplicate catalog IDs or names.
 - Invalid inventory quantities and unsupported inventory formats.
 - Invalid character fields and statistic values.
+- Invalid equipment slots, unknown equipped IDs and incompatible weapon combinations.
+- Attempts to equip unavailable items or replace occupied slots.
+- Attempts to sell equipped copies or remove a primary weapon with secondary equipment.
 - Invalid conversation history entries.
 - Unknown transaction items, insufficient gold, and unowned items.
 
@@ -762,10 +916,15 @@ python test_storage.py
 ### Automated Validation and Integration Tests
 
 ```bash
-python -m unittest test_validation
+python -m unittest test_validation test_equipment
 ```
 
-The suite contains 30 tests covering catalog and weight validation, inventory and statistics validation, character loading and saving, weight and capacity calculations, acquisition limits, character overview and merchant transactions.
+The combined suite contains 56 tests: 30 existing validation and integration
+tests and 26 equipment tests. Equipment tests cover slot validation, weapon
+combinations, transfers, rejected operations, weight preservation, overloaded
+characters, merchant integration and equipment overview.
+Positive armor equipping tests are not included because the current catalog
+has no armor items.
 
 Character writes use temporary directories, leaving actual player data unchanged. Tests depend on the current shared catalog, prices and weights. No OpenAI API calls are made by this suite.
 
@@ -778,24 +937,46 @@ python -m mypy
 ```
 
 Mypy runs in strict mode using `pyproject.toml`. It checks application
-modules, models, validators and `test_validation.py`. The existing
+modules, models, validators, enums, `test_validation.py` and `test_equipment.py`. The existing
 `test_storage.py` is outside the configured type-checking scope.
 
-At completion of the inventory weight feature, all 30 tests passed (0.069 seconds). Mypy and storage checks were also reported successful during local testing.
+At completion of the equipment feature, local testing reported:
+
+| Check | Result |
+|---|---|
+| Automated tests | 56 passed in 0.138 seconds |
+| JSON storage checks | 7 passed |
+| Mypy strict mode | No issues in 35 source files |
+| Direct equipment integration | Successful sword and shield equipping |
+| Manual AI integration | Partially successful |
+
+The final type-only correction was checked with Mypy after the successful
+unit test run.
 
 Check application syntax if needed:
 
 ```bash
-python -m compileall ai game storage models validation config.py main.py
+python -m compileall ai game storage models validation enums config.py main.py
 ```
 
 ### Manual Game Logic Testing
 
 Direct Python testing confirmed that selling a simple bow updates gold, removes the inventory entry, reduces total weight from 1.5 kg to zero, and restores remaining capacity from 48.5 kg to 50 kg.
 
+Direct equipment testing also confirmed successful equipping of a wooden
+short sword in the primary slot and a wooden shield in the secondary slot,
+with a combined equipment weight of 6.5 kg.
+
 ### Manual AI Integration Testing
 
-The latest manual test confirmed catalog prices and weights, character overview, purchase of a simple bow, updated inventory weight, and categorized character statistics. The AI reported a successful sale, but direct inspection showed that the bow and gold were unchanged. A subsequent direct Python sale succeeded.
+An earlier manual test confirmed catalog prices and weights, character overview, purchase of a simple bow, updated inventory weight, and categorized character statistics. The AI reported a successful sale, but direct inspection showed that the bow and gold were unchanged. A subsequent direct Python sale succeeded.
+
+The equipment integration test confirmed purchases, sword equipping and
+unequipping, and correct combined weight reporting. However, the AI did
+not equip the shield when explicitly requested, subsequently described the
+inventory shield as equipped, requested unnecessary confirmation before
+unequipping, and sometimes omitted empty slots. Direct Python equipping
+of the sword and shield succeeded.
 
 AI tool calls were not independently traced, so the exact cause remains unconfirmed. Automated game logic tests passed, but reliable AI transaction execution remains an open issue. A comprehensive automated AI integration suite is not yet implemented.
 
@@ -808,7 +989,9 @@ The current implementation focuses on building a maintainable
 foundation for AI-driven interactions, persistent game data,
 merchant functionality, centralized item definitions, quantity-based
 inventory management, persistent character statistics, static typing,
-runtime data validation, automated tests, inventory weight and carrying capacity enforcement, and future RPG mechanics.
+runtime data validation, automated tests, inventory weight and carrying capacity enforcement, persistent equipment,
+and future RPG mechanics. Reliable AI intent routing and tool enforcement
+remain planned work.
 
 New features are gradually introduced through dedicated Git
 branches and reviewed through GitHub pull requests.

@@ -5,7 +5,12 @@
         "category": "weapon",
         "price": 20,
         "weight": 2.5,
-        "description": "A basic wooden short sword."
+        "description": "A basic wooden short sword.",
+        "equipment_slots": [
+            "primary_weapon",
+            "secondary_weapon"
+        ],
+        "required_hands": 1
     },
     {
         "id": 2,
@@ -13,7 +18,11 @@
         "category": "weapon",
         "price": 10,
         "weight": 1.5,
-        "description": "A simple wooden bow."
+        "description": "A simple wooden bow.",
+        "equipment_slots": [
+            "primary_weapon"
+        ],
+        "required_hands": 2
     },
     {
         "id": 3,
@@ -21,7 +30,11 @@
         "category": "shield",
         "price": 10,
         "weight": 4.0,
-        "description": "A basic wooden shield."
+        "description": "A basic wooden shield.",
+        "equipment_slots": [
+            "secondary_weapon"
+        ],
+        "required_hands": 1
     },
     {
         "id": 4,
@@ -29,6 +42,10 @@
         "category": "weapon",
         "price": 35,
         "weight": 6.0,
-        "description": "A large wooden sword."
+        "description": "A large wooden sword.",
+        "equipment_slots": [
+            "primary_weapon"
+        ],
+        "required_hands": 2
     }
 ]
