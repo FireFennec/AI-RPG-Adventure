@@ -3,6 +3,7 @@ from models.item import ItemData
 
 from validation.inventory import validate_inventory
 from validation.stats import validate_stats
+from validation.equipment import validate_equipment
 
 
 def validate_character(
@@ -35,10 +36,16 @@ def validate_character(
         data.get("stats")
     )
 
+    equipment = validate_equipment(
+        data.get("equipment"),
+        items
+    )
+
     return {
         "name": name,
         "level": level,
         "gold": gold,
         "inventory": inventory,
-        "stats": stats
+        "stats": stats,
+        "equipment": equipment
     }

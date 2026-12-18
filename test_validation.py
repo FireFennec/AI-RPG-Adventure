@@ -1,10 +1,10 @@
-
 import unittest
 
 from decimal import Decimal
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
+from game.equipment import get_default_equipment
 
 from game.character import load_character, save_character, show_info
 from game.inventory import (
@@ -50,7 +50,8 @@ class ValidationTests(unittest.TestCase):
             "level": 1,
             "gold": 100,
             "inventory": [],
-            "stats": get_default_stats()
+            "stats": get_default_stats(),
+            "equipment": get_default_equipment()
         }
 
     # Item validation
@@ -68,7 +69,12 @@ class ValidationTests(unittest.TestCase):
                 "category": "weapon",
                 "price": -10,
                 "weight": 2.5,
-                "description": "A sword."
+                "description": "A sword.",
+                "equipment_slots": [
+                    "primary_weapon",
+                    "secondary_weapon"
+                ],
+                "required_hands": 1
             }
         ])
 
@@ -213,7 +219,9 @@ class ValidationTests(unittest.TestCase):
         ]
 
         self.assertEqual(
-            get_remaining_capacity(inventory, 50),
+            get_remaining_capacity(
+                inventory, 50, get_default_equipment()
+            ),
             Decimal("20")
         )
 
@@ -223,12 +231,16 @@ class ValidationTests(unittest.TestCase):
         ]
 
         self.assertEqual(
-            get_remaining_capacity(inventory, 50),
+            get_remaining_capacity(
+                inventory, 50, get_default_equipment()
+            ),
             Decimal("-4")
         )
 
         self.assertFalse(
-            can_carry_item(inventory, 50, 2)
+            can_carry_item(
+                inventory, 50, 2, get_default_equipment()
+            )
         )
 
     def test_exact_carrying_capacity(self) -> None:
@@ -237,11 +249,15 @@ class ValidationTests(unittest.TestCase):
         ]
 
         self.assertTrue(
-            can_carry_item(inventory, 50, 2)
+            can_carry_item(
+                inventory, 50, 2, get_default_equipment()
+            )
         )
 
         self.assertTrue(
-            add_item(inventory, 50, 2)
+            add_item(
+                inventory, 50, 2, get_default_equipment()
+            )
         )
 
         self.assertEqual(
@@ -254,7 +270,9 @@ class ValidationTests(unittest.TestCase):
         ]
 
         self.assertTrue(
-            add_item(exact_inventory, 50, 1)
+            add_item(
+                exact_inventory, 50, 1, get_default_equipment()
+            )
         )
 
         self.assertEqual(
@@ -268,7 +286,9 @@ class ValidationTests(unittest.TestCase):
         ]
 
         self.assertFalse(
-            add_item(inventory, 50, 3)
+            add_item(
+                inventory, 50, 3, get_default_equipment()
+            )
         )
 
         self.assertEqual(inventory, [
@@ -279,7 +299,13 @@ class ValidationTests(unittest.TestCase):
         inventory: list[InventoryEntry] = []
 
         self.assertTrue(
-            add_item(inventory, 50, 1, 4)
+            add_item(
+                inventory,
+                50,
+                1,
+                get_default_equipment(),
+                quantity=4
+            )
         )
 
         self.assertEqual(inventory, [
@@ -295,18 +321,32 @@ class ValidationTests(unittest.TestCase):
         inventory: list[InventoryEntry] = []
 
         self.assertFalse(
-            add_item(inventory, 50, 4, 9)
+            add_item(
+                inventory,
+                50,
+                4,
+                get_default_equipment(),
+                quantity=9
+            )
         )
 
         self.assertEqual(inventory, [])
 
     def test_invalid_item_quantity(self) -> None:
         with self.assertRaises(ValueError):
-            add_item([], 50, 1, 0)
+            add_item(
+                [],
+                50,
+                1,
+                get_default_equipment(),
+                quantity=0
+            )
 
     def test_unknown_item_acquisition(self) -> None:
         with self.assertRaises(ValueError):
-            add_item([], 50, 999)
+            add_item(
+                [], 50, 999, get_default_equipment()
+            )
 
     # Character overview
 

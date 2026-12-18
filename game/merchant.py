@@ -37,7 +37,8 @@ def buy_item(item_name: str) -> TransactionResult:
     if not add_item(
         character["inventory"],
         character["stats"]["carrying_capacity"],
-        item["id"]
+        item["id"],
+        character["equipment"]
     ):
         return {
             "success": False,
@@ -74,6 +75,13 @@ def sell_item(item_name: str) -> TransactionResult:
         }
 
     if not remove_item(character["inventory"], item["id"]):
+
+        if item["id"] in character["equipment"].values():
+            return {
+                "success": False,
+                "message": "Item must be unequipped before selling."
+            }
+
         return {
             "success": False,
             "message": "Item not found in inventory."

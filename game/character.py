@@ -1,10 +1,12 @@
-
 from decimal import Decimal
 
 from config import CHARACTER_FILE
 from storage.json_storage import load_json, save_json
 from game.items import get_item_by_id, load_items
-from game.inventory import get_inventory_weight
+from game.inventory import (
+    get_inventory_weight,
+    get_equipment_weight
+)
 from models.character import CharacterData, CharacterOverview
 from models.inventory import DetailedInventoryEntry
 from models.stats import CharacterStats
@@ -54,10 +56,16 @@ def show_info() -> CharacterOverview | None:
         character["inventory"]
     )
 
+    equipment_weight = get_equipment_weight(
+        character["equipment"]
+    )
+
+    total_weight = inventory_weight + equipment_weight
+
     carrying_capacity = character["stats"]["carrying_capacity"]
 
     remaining_capacity = (
-        Decimal(carrying_capacity) - inventory_weight
+        Decimal(carrying_capacity) - total_weight
     )
 
     return {
@@ -66,6 +74,8 @@ def show_info() -> CharacterOverview | None:
         "gold": character["gold"],
         "inventory": detailed_inventory,
         "inventory_weight": float(inventory_weight),
+        "equipment_weight": float(equipment_weight),
+        "total_weight": float(total_weight),
         "carrying_capacity": carrying_capacity,
         "remaining_capacity": float(remaining_capacity)
     }

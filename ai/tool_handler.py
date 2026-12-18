@@ -7,6 +7,11 @@ from openai.types.responses.response_input_param import FunctionCallOutput
 
 from game.merchant import shop_list, buy_item, sell_item
 from game.character import show_info, show_character_stats
+from game.equipment import (
+    show_equipment,
+    equip_item,
+    unequip_item
+)
 from ai.prompts import character_instructions
 
 
@@ -15,7 +20,10 @@ TOOL_HANDLERS: dict[str, Callable[..., object]] = {
     "show_character": show_info,
     "show_character_stats": show_character_stats,
     "buy_item": buy_item,
-    "sell_item": sell_item
+    "sell_item": sell_item,
+    "show_equipment": show_equipment,
+    "equip_item": equip_item,
+    "unequip_item": unequip_item
 }
 
 
@@ -53,7 +61,10 @@ def process_tool_calls(
 
                 if output.name in (
                     "show_character",
-                    "show_character_stats"
+                    "show_character_stats",
+                    "show_equipment",
+                    "equip_item",
+                    "unequip_item"
                 ):
                     selected_instructions = character_instructions
 

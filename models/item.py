@@ -1,4 +1,6 @@
-from typing import TypedDict
+from typing import TypedDict, Literal
+
+from enums.equipment_slot import EquipmentSlot
 
 
 class ItemData(TypedDict):
@@ -8,3 +10,5 @@ class ItemData(TypedDict):
     price: int
     weight: float
     description: str
+    equipment_slots: list[EquipmentSlot]
+    required_hands: Literal[0, 1, 2]
