@@ -13,6 +13,5 @@ files = [
     "models",
     "validation",
     "enums",
-    "test_validation.py",
-    "test_equipment.py"
+    "tests"
 ]
