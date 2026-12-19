@@ -1,8 +1,5 @@
 import unittest
 
-from pathlib import Path
-from tempfile import TemporaryDirectory
-from unittest.mock import patch
 from decimal import Decimal
 
 from game.character import (
@@ -22,44 +19,23 @@ from game.inventory import (
 )
 from game.items import load_items
 from game.merchant import buy_item, sell_item
-from game.stats import get_default_stats
-
-from models.character import CharacterData
 
 from validation.equipment import validate_equipment
 
+from tests.fixtures import CharacterTestCase
 
-class EquipmentTests(unittest.TestCase):
+
+class EquipmentTests(CharacterTestCase):
 
     def setUp(self) -> None:
-        self.temp = TemporaryDirectory()
-        self.addCleanup(self.temp.cleanup)
+        super().setUp()
 
-        self.character_file = (
-            Path(self.temp.name) / "character.json"
-        )
-
-        patcher = patch(
-            "game.character.CHARACTER_FILE",
-            self.character_file
-        )
-
-        patcher.start()
-        self.addCleanup(patcher.stop)
-
-        self.character: CharacterData = {
-            "name": "Test Character",
-            "level": 1,
-            "gold": 100,
-            "inventory": [
-                {"item_id": 1, "quantity": 2},
-                {"item_id": 2, "quantity": 1},
-                {"item_id": 3, "quantity": 1},
-                {"item_id": 4, "quantity": 1}
-            ],
-            "stats": get_default_stats(),
-            "equipment": get_default_equipment()
-        }
+        self.character["inventory"] = [
+            {"item_id": 1, "quantity": 2},
+            {"item_id": 2, "quantity": 1},
+            {"item_id": 3, "quantity": 1},
+            {"item_id": 4, "quantity": 1}
+        ]
 
         save_character(self.character)
 

@@ -73,6 +73,9 @@ game logic handled by Python.
 - Combined inventory and equipment weight calculation
 - Dedicated equipment overview and AI tools
 - Automated equipment integration tests
+- Organized unittest package with 63 automated tests
+- Shared character test fixtures and isolated temporary storage
+- Strict type checking for the complete test package
 
 ## Technologies
 
@@ -132,9 +135,16 @@ AI-RPG-Adventure/
 │   └── items.json
 ├── main.py
 ├── config.py
-├── test_storage.py
-├── test_validation.py
-├── test_equipment.py
+├── tests/
+│   ├── __init__.py
+│   ├── fixtures.py
+│   ├── test_character.py
+│   ├── test_equipment.py
+│   ├── test_inventory.py
+│   ├── test_items.py
+│   ├── test_merchant.py
+│   ├── test_stats.py
+│   └── test_storage.py
 ├── pyproject.toml
 ├── requirements-dev.txt
 ├── requirements.txt
@@ -164,6 +174,7 @@ application configuration.
 | `models/` | Typed dictionary definitions for game data, equipment and transaction results. |
 | `validation/` | Runtime validation of game data and cross-field constraints. |
 | `data/` | Persistent JSON data, item definitions, and example data files. |
+| `tests/` | Automated unit and integration tests organized by responsibility, with shared test fixtures. |
 
 ### Module Responsibilities
 
@@ -195,6 +206,7 @@ application configuration.
 | `validation/inventory.py` | Inventory fields, quantities, unique IDs and catalog references. |
 | `validation/stats.py` | Statistic types, ranges and HP/MP consistency. |
 | `validation/character.py` | Character fields and nested inventory, equipment and statistics validation. |
+| `tests/fixtures.py` | Shared character test setup, temporary character file and automatic cleanup. |
 | `config.py` | Centralized application settings, AI model configuration, safety limits, and file paths. |
 
 The dynamic tool registry allows new AI tools to be added without
@@ -907,26 +919,40 @@ The application currently handles:
 
 ## Testing
 
-Run the existing JSON storage checks:
+### Automated Unit and Integration Tests
+
+Run the complete test suite from the project root:
 
 ```bash
-python test_storage.py
+python -m unittest discover
 ```
 
-### Automated Validation and Integration Tests
+The test package is organized by game component and storage responsibility.
 
-```bash
-python -m unittest test_validation test_equipment
-```
+| Module | Tests | Coverage |
+|---|---:|---|
+| `tests/test_character.py` | 6 | Character loading, saving, validation and overview. |
+| `tests/test_equipment.py` | 26 | Slot validation, weapon combinations, equipment transfers, weight and merchant integration. |
+| `tests/test_inventory.py` | 12 | Inventory validation, weight, carrying capacity and item acquisition. |
+| `tests/test_items.py` | 4 | Catalog and item weight validation. |
+| `tests/test_merchant.py` | 3 | Purchases, sales and carrying capacity restrictions. |
+| `tests/test_stats.py` | 5 | Character statistics validation. |
+| `tests/test_storage.py` | 7 | JSON loading and saving, invalid data, atomic writes and temporary file cleanup. |
+| **Total** | **63** | |
 
-The combined suite contains 56 tests: 30 existing validation and integration
-tests and 26 equipment tests. Equipment tests cover slot validation, weapon
-combinations, transfers, rejected operations, weight preservation, overloaded
-characters, merchant integration and equipment overview.
+The shared `CharacterTestCase` in `tests/fixtures.py` creates a fresh
+test character and redirects character persistence to a temporary file.
+Each test receives independent data and registered automatic cleanup.
+Equipment tests extend this setup with a populated inventory.
+Tests that do not require a character use the standard unittest TestCase.
+
+Storage tests use independent temporary directories and are included in
+unittest discovery. They check cleanup after both successful and failed writes.
+
+Character writes leave actual player data unchanged. Tests depend on the
+current shared catalog, prices and weights. No OpenAI API calls are made.
 Positive armor equipping tests are not included because the current catalog
 has no armor items.
-
-Character writes use temporary directories, leaving actual player data unchanged. Tests depend on the current shared catalog, prices and weights. No OpenAI API calls are made by this suite.
 
 ### Static Type Checking
 
@@ -937,26 +963,22 @@ python -m mypy
 ```
 
 Mypy runs in strict mode using `pyproject.toml`. It checks application
-modules, models, validators, enums, `test_validation.py` and `test_equipment.py`. The existing
-`test_storage.py` is outside the configured type-checking scope.
+modules, models, validators, enums and the entire `tests/` package.
+New test modules are included automatically.
 
-At completion of the equipment feature, local testing reported:
+At completion of the test organization refactoring, local testing reported:
 
 | Check | Result |
 |---|---|
-| Automated tests | 56 passed in 0.138 seconds |
-| JSON storage checks | 7 passed |
-| Mypy strict mode | No issues in 35 source files |
-| Direct equipment integration | Successful sword and shield equipping |
-| Manual AI integration | Partially successful |
+| Automated tests | 63 passed in 0.218 seconds |
+| Mypy strict mode | No issues in 42 source files |
 
-The final type-only correction was checked with Mypy after the successful
-unit test run.
+No application or game logic was changed in this refactoring.
 
-Check application syntax if needed:
+Check application and test syntax if needed:
 
 ```bash
-python -m compileall ai game storage models validation enums config.py main.py
+python -m compileall ai game storage models validation enums tests config.py main.py
 ```
 
 ### Manual Game Logic Testing
@@ -989,9 +1011,10 @@ The current implementation focuses on building a maintainable
 foundation for AI-driven interactions, persistent game data,
 merchant functionality, centralized item definitions, quantity-based
 inventory management, persistent character statistics, static typing,
-runtime data validation, automated tests, inventory weight and carrying capacity enforcement, persistent equipment,
+runtime data validation, organized automated test suites, inventory weight and carrying capacity enforcement, persistent equipment,
 and future RPG mechanics. Reliable AI intent routing and tool enforcement
 remain planned work.
 
 New features are gradually introduced through dedicated Git
 branches and reviewed through GitHub pull requests.
+
