@@ -5,9 +5,10 @@ from openai.types.responses import (
     ResponseInputParam
 )
 
-from ai.tools import tools
 from ai.prompts import instructions
 from ai.tool_handler import process_tool_calls
+from ai.tool_registry import TOOL_REGISTRY
+
 from config import (
     AI_MODEL,
     MAX_HISTORY_MESSAGES,
@@ -21,6 +22,7 @@ def generate_response(
     history: list[EasyInputMessageParam]
 ) -> str:
     selected_instructions = instructions
+    tools = TOOL_REGISTRY.get_tools()
 
     recent_history: ResponseInputParam = list(
         history[-MAX_HISTORY_MESSAGES:]

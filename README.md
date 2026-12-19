@@ -16,7 +16,10 @@ game logic handled by Python.
 - Natural language interactions
 - OpenAI Function Calling
 - Multiple tool calls within a single interaction
-- Dynamic tool execution using a function registry
+- Dynamic tool execution using a typed central tool registry
+- Unified registration of tool schemas, handlers and instruction overrides
+- Duplicate tool registration protection
+- Domain-based AI tool and prompt modules
 - Reusable tool parameter schemas
 - Tool argument structure validation
 - Unknown tool handling
@@ -73,7 +76,8 @@ game logic handled by Python.
 - Combined inventory and equipment weight calculation
 - Dedicated equipment overview and AI tools
 - Automated equipment integration tests
-- Organized unittest package with 63 automated tests
+- Organized unittest package with 78 automated tests
+- Automated AI tool registry and handler tests without API calls
 - Shared character test fixtures and isolated temporary storage
 - Strict type checking for the complete test package
 
@@ -94,9 +98,20 @@ AI-RPG-Adventure/
 ├── ai/
 │   ├── __init__.py
 │   ├── ai_service.py
-│   ├── prompts.py
 │   ├── tool_handler.py
-│   └── tools.py
+│   ├── tool_registry.py
+│   ├── prompts/
+│   │   ├── __init__.py
+│   │   ├── base.py
+│   │   ├── character.py
+│   │   ├── equipment.py
+│   │   └── merchant.py
+│   └── tools/
+│       ├── __init__.py
+│       ├── parameters.py
+│       ├── character.py
+│       ├── equipment.py
+│       └── merchant.py
 ├── enums/
 │   ├── __init__.py
 │   └── equipment_slot.py
@@ -144,7 +159,9 @@ AI-RPG-Adventure/
 │   ├── test_items.py
 │   ├── test_merchant.py
 │   ├── test_stats.py
-│   └── test_storage.py
+│   ├── test_storage.py
+│   ├── test_tool_handler.py
+│   └── test_tool_registry.py
 ├── pyproject.toml
 ├── requirements-dev.txt
 ├── requirements.txt
@@ -167,7 +184,9 @@ application configuration.
 
 | Package | Responsibility |
 |---|---|
-| `ai/` | AI communication, tool definitions, tool execution, and AI instructions. |
+| `ai/` | AI communication, tool registration, execution and prompt composition. |
+| `ai/prompts/` | Shared and domain-specific AI instructions. |
+| `ai/tools/` | Typed domain-specific tool definitions and reusable parameter schemas. |
 | `enums/` | Shared equipment slot enumeration. |
 | `game/` | Equipment management, character management, character statistics, item catalog, inventory management, merchant functionality, and game mechanics. |
 | `storage/` | Centralized JSON persistence and conversation history management. |
@@ -182,9 +201,17 @@ application configuration.
 |---|---|
 | `main.py` | Application entry point, main interaction loop, API error handling, and storage error handling. |
 | `ai/ai_service.py` | OpenAI API communication, AI response generation, execution limits, and incomplete response handling. |
-| `ai/tool_handler.py` | Function registry, dynamic tool execution, argument structure validation, unknown tool handling, and instruction switching. |
-| `ai/tools.py` | Typed AI tool definitions and reusable parameter schemas. |
-| `ai/prompts.py` | AI instructions and behavior configuration. |
+| `ai/tool_handler.py` | Tool lookup, argument structure validation, handler execution, result serialization and instruction switching. |
+| `ai/tool_registry.py` | ToolDefinition dataclass, typed registry, duplicate-name validation and API tool list generation. |
+| `ai/tools/parameters.py` | Shared JSON parameter schemas and equipment slot enumeration. |
+| `ai/tools/character.py` | Character overview and statistics tool schemas. |
+| `ai/tools/equipment.py` | Equipment overview, equip and unequip tool schemas. |
+| `ai/tools/merchant.py` | Shop listing, purchase and sale tool schemas. |
+| `ai/prompts/base.py` | Common behavior, operation result rules and neutral interface instructions. |
+| `ai/prompts/character.py` | Character, statistics, inventory and carrying capacity instructions. |
+| `ai/prompts/equipment.py` | Equipment display and operation instructions. |
+| `ai/prompts/merchant.py` | Trading and item identification instructions. |
+| `ai/prompts/__init__.py` | Composition of the complete merchant and neutral character prompts. |
 | `game/character.py` | Character persistence, validation on load and save, and character information and weight display. |
 | `game/items.py` | Validated catalog loading and lookup by ID or name. |
 | `game/equipment.py` | Default equipment, equipping, unequipping and equipment overview. |
@@ -209,8 +236,10 @@ application configuration.
 | `tests/fixtures.py` | Shared character test setup, temporary character file and automatic cleanup. |
 | `config.py` | Centralized application settings, AI model configuration, safety limits, and file paths. |
 
-The dynamic tool registry allows new AI tools to be added without
-expanding conditional statements in the tool handler.
+The typed tool registry is the single source of registration for both
+the API tool list and Python handlers. New tools can be defined in
+the appropriate domain module and registered without changing
+the tool handler's dispatch logic.
 
 This separation improves code readability, maintainability,
 scalability, and testability.
@@ -792,10 +821,42 @@ natural language interactions with Python game logic.
 | `equip_item` | Equips an inventory item by name and slot. |
 | `unequip_item` | Returns an equipped item to inventory by slot. |
 
-Tool definitions are stored in `ai/tools.py`.
+### Tool Registry and Schema Organization
 
-Tool execution is managed by `ai/tool_handler.py` using
-a centralized function registry.
+Tool schemas are organized by responsibility in `ai/tools/`:
+character, equipment and merchant. Shared parameter definitions
+are stored in `ai/tools/parameters.py`.
+
+Each `ToolDefinition` in `ai/tool_registry.py` is a frozen dataclass
+containing a typed OpenAI function schema, a Python callable handler
+and an optional instruction override.
+
+`ToolRegistry` indexes definitions by the name in each schema and
+rejects duplicate names. Its `get_tools()` method returns the API
+schemas in registration order. Its `get()` method retrieves a
+definition by name or returns None for an unknown tool.
+
+Both the AI service and tool handler use the same registry:
+
+```text
+Domain tool schemas + game functions + prompt overrides
+                         |
+                  TOOL_REGISTRY
+                   /          \
+             ai_service    tool_handler
+                  |             |
+              OpenAI API    Python execution
+```
+
+The AI service obtains the tool list at the start of each interaction.
+The handler resolves each function call through the registry,
+deserializes its JSON arguments, checks whether the arguments match
+the Python function signature, executes it and serializes the result.
+Signature binding validates argument structure, not the runtime types
+of individual argument values.
+
+The separate tool-handler mapping and tool-name-based instruction
+switching conditions are no longer required.
 
 The AI is responsible for interpreting player requests, while
 Python is responsible for executing and validating game actions.
@@ -810,6 +871,16 @@ When `show_character`, `show_character_stats`, `show_equipment`,
 information instructions for the subsequent AI response.
 
 This separates merchant roleplay from character data presentation.
+
+Instructions are composed in `ai/prompts/__init__.py` from the base,
+character, equipment and merchant modules in the original order.
+The neutral prompt extends the shared rules with additional neutral
+interface instructions.
+
+Instruction overrides are assigned through each registered tool
+definition. A tool without an override preserves the currently
+selected instructions for that interaction. The refactoring retains
+the existing prompt text and tool schemas.
 
 ### Name-Based Item Identification
 
@@ -927,7 +998,7 @@ Run the complete test suite from the project root:
 python -m unittest discover
 ```
 
-The test package is organized by game component and storage responsibility.
+The test package is organized by game component, storage responsibility and AI infrastructure.
 
 | Module | Tests | Coverage |
 |---|---:|---|
@@ -938,7 +1009,9 @@ The test package is organized by game component and storage responsibility.
 | `tests/test_merchant.py` | 3 | Purchases, sales and carrying capacity restrictions. |
 | `tests/test_stats.py` | 5 | Character statistics validation. |
 | `tests/test_storage.py` | 7 | JSON loading and saving, invalid data, atomic writes and temporary file cleanup. |
-| **Total** | **63** | |
+| `tests/test_tool_registry.py` | 8 | Tool registration and ordering, lookup, duplicates, callable handlers and instruction metadata. |
+| `tests/test_tool_handler.py` | 7 | Tool execution, invalid argument structures, unknown tools, instruction switching and multiple outputs. |
+| **Total** | **78** | |
 
 The shared `CharacterTestCase` in `tests/fixtures.py` creates a fresh
 test character and redirects character persistence to a temporary file.
@@ -951,6 +1024,9 @@ unittest discovery. They check cleanup after both successful and failed writes.
 
 Character writes leave actual player data unchanged. Tests depend on the
 current shared catalog, prices and weights. No OpenAI API calls are made.
+AI handler tests use a temporary registry, deterministic test functions
+and locally constructed response objects rather than actual API requests.
+They verify dispatch behavior without modifying player game state.
 Positive armor equipping tests are not included because the current catalog
 has no armor items.
 
@@ -966,14 +1042,16 @@ Mypy runs in strict mode using `pyproject.toml`. It checks application
 modules, models, validators, enums and the entire `tests/` package.
 New test modules are included automatically.
 
-At completion of the test organization refactoring, local testing reported:
+At completion of the AI architecture refactoring, local testing reported:
 
 | Check | Result |
 |---|---|
-| Automated tests | 63 passed in 0.218 seconds |
-| Mypy strict mode | No issues in 42 source files |
+| Automated tests | 78 passed in 0.193 seconds |
+| Mypy strict mode | No issues in 53 source files |
+| Manual read-only AI interaction | Completed |
 
-No application or game logic was changed in this refactoring.
+The refactoring changes AI code organization and tool registration,
+but does not change Python game rules.
 
 Check application and test syntax if needed:
 
@@ -1000,7 +1078,19 @@ inventory shield as equipped, requested unnecessary confirmation before
 unequipping, and sometimes omitted empty slots. Direct Python equipping
 of the sword and shield succeeded.
 
-AI tool calls were not independently traced, so the exact cause remains unconfirmed. Automated game logic tests passed, but reliable AI transaction execution remains an open issue. A comprehensive automated AI integration suite is not yet implemented.
+After the AI architecture refactoring, a manual read-only interaction
+returned the merchant catalog, character overview, all character
+statistics and all eight equipment slots. It reported 6.5 kg of equipment,
+50 kg carrying capacity and 43.5 kg remaining capacity, with the short
+sword and shield equipped. The greeting mentioned armor and other goods
+not present in the current catalog.
+
+These manual results show that API communication and read-only responses
+were functioning. Actual calls were not independently traced, and the
+refactoring's manual check did not perform purchases, sales or equipment
+changes. Reliable AI intent routing and transaction execution remain open
+issues. The registry and handler have automated tests, but a full
+automated model integration suite is not yet implemented.
 
 ## Project Status
 
@@ -1011,10 +1101,11 @@ The current implementation focuses on building a maintainable
 foundation for AI-driven interactions, persistent game data,
 merchant functionality, centralized item definitions, quantity-based
 inventory management, persistent character statistics, static typing,
-runtime data validation, organized automated test suites, inventory weight and carrying capacity enforcement, persistent equipment,
+runtime data validation, organized automated test suites, modular AI prompts and a typed tool registry, inventory weight and carrying capacity enforcement, persistent equipment,
 and future RPG mechanics. Reliable AI intent routing and tool enforcement
 remain planned work.
 
 New features are gradually introduced through dedicated Git
 branches and reviewed through GitHub pull requests.
+
 
